@@ -14,6 +14,8 @@ import lustre/event
 
 const initial_seconds = 30
 
+const feedback_delay = 600
+
 type Screen {
   Loading
   Welcome
@@ -25,6 +27,12 @@ type Screen {
 
 type StoredResult {
   StoredResult(date: String, score: Int, status: String)
+}
+
+type AnswerFeedback {
+  NoAnswerFeedback
+  CorrectAnswer(Int)
+  IncorrectAnswer(Int)
 }
 
 type Model {
@@ -41,6 +49,7 @@ type Model {
     timer_token: Int,
     results: List(StoredResult),
     last_result: Option(StoredResult),
+    answer_feedback: AnswerFeedback,
     feedback: String,
     load_error: String,
   )
@@ -58,6 +67,7 @@ type Message {
   UserClearedSelection
   UserPressedKey(String)
   TimerTicked(Int)
+  AnswerFeedbackEnded(Int)
   RetryLoading
 }
 
@@ -83,6 +93,7 @@ fn initial_model(today: String) -> Model {
     timer_token: 0,
     results: [],
     last_result: None,
+    answer_feedback: NoAnswerFeedback,
     feedback: "",
     load_error: "",
   )
@@ -140,6 +151,7 @@ fn update(model: Model, message: Message) -> #(Model, Effect(Message)) {
     UserClearedSelection -> clear_selection(model)
     UserPressedKey(key) -> handle_key(model, key)
     TimerTicked(token) -> handle_tick(model, token)
+    AnswerFeedbackEnded(token) -> finish_answer_feedback(model, token)
     RetryLoading -> #(
       Model(..model, screen: Loading, load_error: ""),
       load_word_bank(),
@@ -192,6 +204,7 @@ fn start_game(model: Model, date: String) -> #(Model, Effect(Message)) {
                       seconds_left: initial_seconds,
                       timer_token: token,
                       last_result: None,
+                      answer_feedback: NoAnswerFeedback,
                       feedback: "",
                     )
                   #(next, schedule_tick(token))
@@ -203,8 +216,8 @@ fn start_game(model: Model, date: String) -> #(Model, Effect(Message)) {
 }
 
 fn select_tile(model: Model, id: Int) -> #(Model, Effect(Message)) {
-  case model.screen, current_round(model) {
-    Playing, Some(round) ->
+  case model.screen, model.answer_feedback, current_round(model) {
+    Playing, NoAnswerFeedback, Some(round) ->
       case list.contains(model.selected_ids, id) {
         True -> #(model, effect.none())
         False -> {
@@ -217,20 +230,23 @@ fn select_tile(model: Model, id: Int) -> #(Model, Effect(Message)) {
           }
         }
       }
-    _, _ -> #(model, effect.none())
+    _, _, _ -> #(model, effect.none())
   }
 }
 
 fn clear_selection(model: Model) -> #(Model, Effect(Message)) {
-  case model.screen {
-    Playing -> #(Model(..model, selected_ids: [], feedback: ""), effect.none())
-    _ -> #(model, effect.none())
+  case model.screen, model.answer_feedback {
+    Playing, NoAnswerFeedback -> #(
+      Model(..model, selected_ids: [], feedback: ""),
+      effect.none(),
+    )
+    _, _ -> #(model, effect.none())
   }
 }
 
 fn handle_key(model: Model, key: String) -> #(Model, Effect(Message)) {
-  case model.screen {
-    Playing ->
+  case model.screen, model.answer_feedback {
+    Playing, NoAnswerFeedback ->
       case key {
         "Backspace" -> #(
           Model(
@@ -256,7 +272,7 @@ fn handle_key(model: Model, key: String) -> #(Model, Effect(Message)) {
               }
           }
       }
-    _ -> #(model, effect.none())
+    _, _ -> #(model, effect.none())
   }
 }
 
@@ -267,27 +283,60 @@ fn submit_answer(
   let answer = puzzle.selected_answer(round, model.selected_ids)
 
   case answer == round.target {
-    False -> #(
-      Model(..model, selected_ids: [], feedback: "Ce n'est pas le mot attendu."),
-      effect.none(),
-    )
-    True ->
+    False -> show_answer_feedback(model, IncorrectAnswer)
+    True -> show_answer_feedback(model, CorrectAnswer)
+  }
+}
+
+fn show_answer_feedback(
+  model: Model,
+  feedback: fn(Int) -> AnswerFeedback,
+) -> #(Model, Effect(Message)) {
+  let token = model.timer_token + 1
+  #(
+    Model(..model, timer_token: token, answer_feedback: feedback(token)),
+    schedule_answer_feedback_end(token),
+  )
+}
+
+fn finish_answer_feedback(
+  model: Model,
+  token: Int,
+) -> #(Model, Effect(Message)) {
+  case model.screen, model.answer_feedback {
+    Playing, CorrectAnswer(active_token) if token == active_token ->
       case model.round_index + 1 == list.length(model.rounds) {
-        True -> finish_game(model, 18, "terminé")
+        True ->
+          finish_game(
+            Model(..model, answer_feedback: NoAnswerFeedback),
+            18,
+            "terminé",
+          )
         False -> {
-          let token = model.timer_token + 1
+          let next_token = model.timer_token + 1
           let next =
             Model(
               ..model,
               round_index: model.round_index + 1,
               selected_ids: [],
               seconds_left: initial_seconds,
-              timer_token: token,
+              timer_token: next_token,
+              answer_feedback: NoAnswerFeedback,
               feedback: "Bien joué.",
             )
-          #(next, schedule_tick(token))
+          #(next, schedule_tick(next_token))
         }
       }
+    Playing, IncorrectAnswer(active_token) if token == active_token -> #(
+      Model(
+        ..model,
+        selected_ids: [],
+        answer_feedback: NoAnswerFeedback,
+        feedback: "Ce n'est pas le mot attendu.",
+      ),
+      schedule_tick(model.timer_token),
+    )
+    _, _ -> #(model, effect.none())
   }
 }
 
@@ -320,6 +369,7 @@ fn finish_game(
       timer_token: model.timer_token + 1,
       results:,
       last_result: Some(result),
+      answer_feedback: NoAnswerFeedback,
       feedback: "",
     )
 
@@ -477,7 +527,7 @@ fn view_game(model: Model) -> Element(Message) {
             [html.text(int.to_string(model.seconds_left) <> " s")],
           ),
         ]),
-        view_answer_slots(round, model.selected_ids),
+        view_answer_slots(round, model.selected_ids, model.answer_feedback),
         html.p([attribute.class("feedback"), attribute.aria_live("polite")], [
           html.text(model.feedback),
         ]),
@@ -492,6 +542,7 @@ fn view_game(model: Model) -> Element(Message) {
 fn view_answer_slots(
   round: puzzle.Round,
   selected_ids: List(Int),
+  feedback: AnswerFeedback,
 ) -> Element(Message) {
   let letters =
     puzzle.selected_answer(round, selected_ids)
@@ -500,12 +551,30 @@ fn view_answer_slots(
   html.button(
     [
       attribute.class("answer-assembly"),
+      attribute.classes([
+        #("answer-assembly--correct", is_correct_feedback(feedback)),
+        #("answer-assembly--incorrect", is_incorrect_feedback(feedback)),
+      ]),
       attribute.type_("button"),
       attribute.aria_label("Effacer les lettres sélectionnées"),
       event.on_click(UserClearedSelection),
     ],
     answer_slots(puzzle.tile_count(round), letters),
   )
+}
+
+fn is_correct_feedback(feedback: AnswerFeedback) -> Bool {
+  case feedback {
+    CorrectAnswer(_) -> True
+    _ -> False
+  }
+}
+
+fn is_incorrect_feedback(feedback: AnswerFeedback) -> Bool {
+  case feedback {
+    IncorrectAnswer(_) -> True
+    _ -> False
+  }
 }
 
 fn answer_slots(
@@ -730,6 +799,11 @@ fn save_results(results: List(StoredResult)) -> Effect(message) {
 fn schedule_tick(token: Int) -> Effect(Message) {
   use dispatch <- effect.from
   do_set_timeout(1000, fn() { dispatch(TimerTicked(token)) })
+}
+
+fn schedule_answer_feedback_end(token: Int) -> Effect(Message) {
+  use dispatch <- effect.from
+  do_set_timeout(feedback_delay, fn() { dispatch(AnswerFeedbackEnded(token)) })
 }
 
 @external(javascript, "./dixhuit_mots.ffi.mjs", "today_in_paris")

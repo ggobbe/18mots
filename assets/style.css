@@ -253,11 +253,26 @@ h1 {
   color: var(--ink);
   font-size: clamp(1.15rem, 4vw, 1.5rem);
   font-weight: 900;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease,
+    transform 140ms ease;
 }
 
 .answer-slot--empty {
   border-color: #a6afb0;
   color: transparent;
+}
+
+.answer-assembly--correct .answer-slot {
+  border-color: var(--teal-dark);
+  background: var(--teal);
+  color: #fff;
+  transform: translateY(-2px);
+}
+
+.answer-assembly--incorrect .answer-slot {
+  border-color: #8f2f2f;
+  background: var(--danger);
+  color: #fff;
 }
 
 .feedback {
