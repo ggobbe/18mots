@@ -280,8 +280,16 @@ fn start_game(model: Model, date: String) -> #(Model, Effect(Message)) {
 
 fn resume_attempt(model: Model, date: String) -> ActiveAttempt {
   case model.active_attempt {
-    Some(attempt) if attempt.date == date -> attempt
+    Some(attempt) if attempt.date == date ->
+      ActiveAttempt(..attempt, seconds_left: max(0, attempt.seconds_left - 1))
     _ -> ActiveAttempt(date:, round_index: 0, seconds_left: initial_seconds)
+  }
+}
+
+fn max(left: Int, right: Int) -> Int {
+  case left > right {
+    True -> left
+    False -> right
   }
 }
 
@@ -289,7 +297,21 @@ fn select_tile(model: Model, id: Int) -> #(Model, Effect(Message)) {
   case model.screen, model.answer_feedback, current_round(model) {
     Playing, NoAnswerFeedback, Some(round) ->
       case list.contains(model.selected_ids, id) {
-        True -> #(model, effect.none())
+        True ->
+          case last_selected_id(model.selected_ids) == Some(id) {
+            True -> #(
+              Model(
+                ..model,
+                selected_ids: remove_last(model.selected_ids),
+                feedback: "",
+              ),
+              effect.none(),
+            )
+            False -> #(
+              Model(..model, selected_ids: [], feedback: ""),
+              effect.none(),
+            )
+          }
         False -> {
           let selected_ids = list.append(model.selected_ids, [id])
           let selected = Model(..model, selected_ids:, feedback: "")
@@ -301,6 +323,13 @@ fn select_tile(model: Model, id: Int) -> #(Model, Effect(Message)) {
         }
       }
     _, _, _ -> #(model, effect.none())
+  }
+}
+
+fn last_selected_id(ids: List(Int)) -> Option(Int) {
+  case list.reverse(ids) {
+    [] -> None
+    [id, ..] -> Some(id)
   }
 }
 
