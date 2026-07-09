@@ -1,5 +1,6 @@
 import dixhuit_mots/puzzle
 import gleam/list
+import gleam/option.{Some}
 import gleeunit/should
 
 pub fn puzzle_test() {
@@ -16,8 +17,8 @@ pub fn puzzle_test() {
 }
 
 pub fn available_date_test() {
-  should.equal(True, puzzle.is_available_date("2026-07-09", "2026-07-09"))
-  should.equal(False, puzzle.is_available_date("2026-07-08", "2026-07-09"))
+  should.equal(True, puzzle.is_available_date("2026-07-01", "2026-07-09"))
+  should.equal(False, puzzle.is_available_date("2026-06-30", "2026-07-09"))
   should.equal(False, puzzle.is_available_date("2026-07-10", "2026-07-09"))
 }
 
@@ -29,6 +30,36 @@ pub fn generator_rejects_future_date_test() {
     Error(_) -> True
     Ok(_) -> False
   })
+}
+
+pub fn keyboard_letters_match_accents_test() {
+  let round =
+    puzzle.Round(number: 1, target: "allées", tiles: [
+      puzzle.Tile(id: 0, letter: "a"),
+      puzzle.Tile(id: 1, letter: "l"),
+      puzzle.Tile(id: 2, letter: "é"),
+      puzzle.Tile(id: 3, letter: "e"),
+      puzzle.Tile(id: 4, letter: "ç"),
+    ])
+
+  should.equal(Some(2), puzzle.first_matching_unused_tile(round, [], "e"))
+  should.equal(Some(3), puzzle.first_matching_unused_tile(round, [2], "e"))
+  should.equal(Some(4), puzzle.first_matching_unused_tile(round, [], "c"))
+}
+
+pub fn answers_ignore_accents_test() {
+  let round =
+    puzzle.Round(number: 1, target: "allées", tiles: [
+      puzzle.Tile(id: 0, letter: "a"),
+      puzzle.Tile(id: 1, letter: "l"),
+      puzzle.Tile(id: 2, letter: "l"),
+      puzzle.Tile(id: 3, letter: "e"),
+      puzzle.Tile(id: 4, letter: "é"),
+      puzzle.Tile(id: 5, letter: "s"),
+    ])
+
+  should.equal(True, puzzle.is_correct_answer(round, [0, 1, 2, 3, 4, 5]))
+  should.equal(True, puzzle.is_correct_answer(round, [0, 1, 2, 4, 3, 5]))
 }
 
 fn round_lengths(rounds: List(puzzle.Round)) -> List(Int) {

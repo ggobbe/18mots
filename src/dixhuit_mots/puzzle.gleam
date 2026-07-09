@@ -3,7 +3,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/order.{Gt, Lt}
 import gleam/string
 
-pub const release_date = "2026-07-09"
+pub const release_date = "2026-07-01"
 
 pub const word_bank_version = "v1"
 
@@ -113,12 +113,17 @@ pub fn selected_answer(round: Round, selected_ids: List(Int)) -> String {
   |> string.concat
 }
 
+pub fn is_correct_answer(round: Round, selected_ids: List(Int)) -> Bool {
+  normalized_key(selected_answer(round, selected_ids))
+  == normalized_key(round.target)
+}
+
 pub fn first_matching_unused_tile(
   round: Round,
   selected_ids: List(Int),
   key: String,
 ) -> Option(Int) {
-  find_matching_tile(round.tiles, selected_ids, string.uppercase(key))
+  find_matching_tile(round.tiles, selected_ids, normalized_key(key))
 }
 
 fn empty_word_bank() -> WordBank {
@@ -291,12 +296,31 @@ fn find_matching_tile(
     [] -> None
     [tile, ..rest] ->
       case
-        string.uppercase(tile.letter) == key
+        normalized_key(tile.letter) == key
         && !list.contains(selected_ids, tile.id)
       {
         True -> Some(tile.id)
         False -> find_matching_tile(rest, selected_ids, key)
       }
+  }
+}
+
+fn normalized_key(key: String) -> String {
+  key
+  |> string.to_graphemes
+  |> list.map(normalized_grapheme)
+  |> string.concat
+}
+
+fn normalized_grapheme(key: String) -> String {
+  case string.uppercase(key) {
+    "À" | "Â" | "Ä" -> "A"
+    "Ç" -> "C"
+    "É" | "È" | "Ê" | "Ë" -> "E"
+    "Î" | "Ï" -> "I"
+    "Ô" | "Ö" -> "O"
+    "Ù" | "Û" | "Ü" -> "U"
+    other -> other
   }
 }
 

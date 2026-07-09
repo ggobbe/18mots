@@ -26,7 +26,12 @@ type Screen {
 }
 
 type StoredResult {
-  StoredResult(date: String, score: Int, status: String)
+  StoredResult(
+    date: String,
+    score: Int,
+    status: String,
+    failed_target: Option(String),
+  )
 }
 
 type AnswerFeedback {
@@ -280,9 +285,7 @@ fn submit_answer(
   model: Model,
   round: puzzle.Round,
 ) -> #(Model, Effect(Message)) {
-  let answer = puzzle.selected_answer(round, model.selected_ids)
-
-  case answer == round.target {
+  case puzzle.is_correct_answer(round, model.selected_ids) {
     False -> show_answer_feedback(model, IncorrectAnswer)
     True -> show_answer_feedback(model, CorrectAnswer)
   }
@@ -311,6 +314,7 @@ fn finish_answer_feedback(
             Model(..model, answer_feedback: NoAnswerFeedback),
             18,
             "terminé",
+            None,
           )
         False -> {
           let next_token = model.timer_token + 1
@@ -345,7 +349,13 @@ fn handle_tick(model: Model, token: Int) -> #(Model, Effect(Message)) {
     False -> #(model, effect.none())
     True ->
       case model.seconds_left <= 1 {
-        True -> finish_game(model, model.round_index, "temps écoulé")
+        True ->
+          finish_game(
+            model,
+            model.round_index,
+            "temps écoulé",
+            failed_target(model),
+          )
         False -> {
           let next = Model(..model, seconds_left: model.seconds_left - 1)
           #(next, schedule_tick(token))
@@ -358,8 +368,9 @@ fn finish_game(
   model: Model,
   score: Int,
   status: String,
+  failed_target: Option(String),
 ) -> #(Model, Effect(Message)) {
-  let result = StoredResult(date: model.date, score:, status:)
+  let result = StoredResult(date: model.date, score:, status:, failed_target:)
   let results = upsert_result(model.results, result)
   let next =
     Model(
@@ -374,6 +385,13 @@ fn finish_game(
     )
 
   #(next, save_results(results))
+}
+
+fn failed_target(model: Model) -> Option(String) {
+  case current_round(model) {
+    Some(round) -> Some(round.target)
+    None -> None
+  }
 }
 
 fn current_round(model: Model) -> Option(puzzle.Round) {
@@ -646,6 +664,7 @@ fn view_results(model: Model) -> Element(Message) {
         html.p([attribute.class("result-copy")], [
           html.text(result_copy(result)),
         ]),
+        view_failed_target(result),
         html.div([attribute.class("result-actions")], [
           html.button(
             [
@@ -665,6 +684,19 @@ fn view_results(model: Model) -> Element(Message) {
           ),
         ]),
         view_stats(model.results),
+      ])
+  }
+}
+
+fn view_failed_target(result: StoredResult) -> Element(Message) {
+  case result.failed_target {
+    None -> html.text("")
+    Some(target) ->
+      html.p([attribute.class("result-target")], [
+        html.text("Le mot était : "),
+        html.span([attribute.class("result-target-word")], [
+          html.text(string.uppercase(target)),
+        ]),
       ])
   }
 }
@@ -762,7 +794,12 @@ fn stored_result_decoder() -> decode.Decoder(StoredResult) {
   use date <- decode.field("date", decode.string)
   use score <- decode.field("score", decode.int)
   use status <- decode.field("status", decode.string)
-  decode.success(StoredResult(date:, score:, status:))
+  use failed_target <- decode.optional_field(
+    "failed_target",
+    None,
+    decode.optional(decode.string),
+  )
+  decode.success(StoredResult(date:, score:, status:, failed_target:))
 }
 
 fn encode_results(results: List(StoredResult)) -> String {
@@ -778,7 +815,15 @@ fn encode_result(result: StoredResult) -> json.Json {
     #("date", json.string(result.date)),
     #("score", json.int(result.score)),
     #("status", json.string(result.status)),
+    #("failed_target", encode_optional_string(result.failed_target)),
   ])
+}
+
+fn encode_optional_string(value: Option(String)) -> json.Json {
+  case value {
+    None -> json.null()
+    Some(string) -> json.string(string)
+  }
 }
 
 fn load_word_bank() -> Effect(Message) {
