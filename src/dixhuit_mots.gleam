@@ -14,7 +14,9 @@ import lustre/event
 
 const initial_seconds = 30
 
-const feedback_delay = 600
+const correct_feedback_delay = 750
+
+const incorrect_feedback_delay = 400
 
 type Screen {
   Loading
@@ -296,9 +298,16 @@ fn show_answer_feedback(
   feedback: fn(Int) -> AnswerFeedback,
 ) -> #(Model, Effect(Message)) {
   let token = model.timer_token + 1
+  let answer_feedback = feedback(token)
+  let delay = case answer_feedback {
+    CorrectAnswer(_) -> correct_feedback_delay
+    IncorrectAnswer(_) -> incorrect_feedback_delay
+    NoAnswerFeedback -> 0
+  }
+
   #(
-    Model(..model, timer_token: token, answer_feedback: feedback(token)),
-    schedule_answer_feedback_end(token),
+    Model(..model, timer_token: token, answer_feedback:),
+    schedule_answer_feedback_end(token, delay),
   )
 }
 
@@ -857,9 +866,9 @@ fn schedule_tick(token: Int) -> Effect(Message) {
   do_set_timeout(1000, fn() { dispatch(TimerTicked(token)) })
 }
 
-fn schedule_answer_feedback_end(token: Int) -> Effect(Message) {
+fn schedule_answer_feedback_end(token: Int, delay: Int) -> Effect(Message) {
   use dispatch <- effect.from
-  do_set_timeout(feedback_delay, fn() { dispatch(AnswerFeedbackEnded(token)) })
+  do_set_timeout(delay, fn() { dispatch(AnswerFeedbackEnded(token)) })
 }
 
 @external(javascript, "./dixhuit_mots.ffi.mjs", "today_in_paris")
