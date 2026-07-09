@@ -563,7 +563,7 @@ fn view_answer_slots(
   feedback: AnswerFeedback,
 ) -> Element(Message) {
   let letters =
-    puzzle.selected_answer(round, selected_ids)
+    displayed_answer(round, selected_ids, feedback)
     |> string.to_graphemes
 
   html.button(
@@ -579,6 +579,17 @@ fn view_answer_slots(
     ],
     answer_slots(puzzle.tile_count(round), letters),
   )
+}
+
+fn displayed_answer(
+  round: puzzle.Round,
+  selected_ids: List(Int),
+  feedback: AnswerFeedback,
+) -> String {
+  case feedback {
+    CorrectAnswer(_) -> round.target
+    _ -> puzzle.selected_answer(round, selected_ids)
+  }
 }
 
 fn is_correct_feedback(feedback: AnswerFeedback) -> Bool {
