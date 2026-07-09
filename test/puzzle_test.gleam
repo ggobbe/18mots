@@ -4,8 +4,8 @@ import gleeunit/should
 
 pub fn puzzle_test() {
   let assert Ok(bank) = puzzle.parse_word_bank(test_word_bank())
-  let assert Ok(first) = puzzle.generate(bank, "2026-07-09")
-  let assert Ok(second) = puzzle.generate(bank, "2026-07-09")
+  let assert Ok(first) = puzzle.generate(bank, "2026-07-09", "2026-07-09")
+  let assert Ok(second) = puzzle.generate(bank, "2026-07-09", "2026-07-09")
 
   should.equal(first, second)
   should.equal(18, list.length(first))
@@ -19,6 +19,16 @@ pub fn available_date_test() {
   should.equal(True, puzzle.is_available_date("2026-07-09", "2026-07-09"))
   should.equal(False, puzzle.is_available_date("2026-07-08", "2026-07-09"))
   should.equal(False, puzzle.is_available_date("2026-07-10", "2026-07-09"))
+}
+
+pub fn generator_rejects_future_date_test() {
+  let assert Ok(bank) = puzzle.parse_word_bank(test_word_bank())
+  let result = puzzle.generate(bank, "2026-07-10", "2026-07-09")
+
+  should.equal(True, case result {
+    Error(_) -> True
+    Ok(_) -> False
+  })
 }
 
 fn round_lengths(rounds: List(puzzle.Round)) -> List(Int) {

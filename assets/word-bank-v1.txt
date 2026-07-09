@@ -3,8 +3,8 @@
 # source_repository: https://github.com/hermitdave/FrequencyWords
 # source_commit: 525f9b560de45753a5ea01069454e72e9aa541c6
 # source_license: MIT (https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/LICENSE)
-# generated_at: 2026-07-09T19:58:01.926Z
-# selection: ranked French frequency list; 4-9 alphabetic NFC words; contractions, punctuation, duplicate spellings, deny-list entries, and shared anagram signatures excluded.
+# generated_at: 2026-07-09T20:19:31.516Z
+# selection: ranked French frequency list; 4-9 alphabetic NFC words; contractions, punctuation, duplicate spellings, a curated deny-list including names, and shared anagram signatures excluded.
 # format: one lowercase French word per line after this header.
 pour
 nous
@@ -76,11 +76,8 @@ ceci
 café
 cœur
 sauf
-mlle
 fous
 allé
-john
-jack
 vaut
 joue
 sort
@@ -108,7 +105,6 @@ club
 aimé
 jure
 joué
-mike
 juge
 bord
 télé
@@ -118,7 +114,6 @@ rire
 payé
 voie
 oeil
-paul
 base
 peau
 bête
@@ -131,9 +126,7 @@ code
 huit
 irai
 ayez
-bill
 nick
-will
 bain
 test
 vent
@@ -143,7 +136,6 @@ taxi
 lors
 tuée
 clés
-ryan
 afin
 pont
 jake
@@ -151,10 +143,8 @@ date
 goût
 paie
 bref
-mark
 jeux
 joie
-adam
 agir
 labo
 dors
@@ -165,7 +155,6 @@ parc
 page
 cent
 perd
-pete
 créé
 fuir
 hâte
@@ -182,7 +171,6 @@ plat
 mène
 épée
 carl
-kyle
 prof
 jeff
 midi
@@ -198,11 +186,9 @@ vive
 ment
 cris
 murs
-phil
 joey
 lily
 josh
-lucy
 abri
 rare
 stan
@@ -211,16 +197,15 @@ gang
 show
 juré
 bite
-fred
 rêvé
 sara
 boss
 king
+nana
 gêne
 bloc
 cage
 sers
-anne
 rick
 hall
 that
@@ -267,7 +252,6 @@ noix
 bart
 saut
 cons
-hill
 four
 boue
 pipi
@@ -288,7 +272,6 @@ mêle
 pape
 bats
 hong
-seth
 just
 jugé
 judy
@@ -305,8 +288,6 @@ pipe
 liés
 kirk
 fixe
-jill
-marc
 coke
 vaux
 like
@@ -355,7 +336,6 @@ zack
 caca
 mont
 tapé
-noah
 gage
 oeuf
 fumé
@@ -402,10 +382,30 @@ sons
 pneu
 duel
 oses
+gray
 pige
 chad
 lavé
 want
+béni
+whoo
+âgée
+cody
+sync
+soûl
+futé
+seau
+pète
+écho
+they
+fixé
+dîne
+noyé
+mére
+luis
+mlle
+john
+jack
 était
 comme
 cette
@@ -517,7 +517,6 @@ jolie
 pieds
 exact
 chaud
-david
 tueur
 flics
 forme
@@ -529,7 +528,6 @@ gamin
 boîte
 serez
 tombe
-frank
 blanc
 enfer
 nulle
@@ -553,7 +551,6 @@ pitié
 verra
 bande
 henry
-james
 croit
 tombé
 vidéo
@@ -582,7 +579,6 @@ films
 piste
 cassé
 mêmes
-tommy
 foutu
 types
 étage
@@ -613,9 +609,7 @@ chris
 cache
 créer
 perds
-bobby
 piège
-kevin
 côtés
 larry
 beaux
@@ -635,6 +629,7 @@ dormi
 rires
 leçon
 battu
+veste
 tirez
 feras
 bague
@@ -650,14 +645,12 @@ dieux
 major
 lundi
 forêt
-louis
 fuite
 brisé
 lieux
 vente
 vache
 clark
-susan
 coûte
 démon
 smith
@@ -696,9 +689,7 @@ soupe
 chuck
 somme
 crème
-laura
 hiver
-julie
 fonds
 vegas
 front
@@ -748,7 +739,6 @@ copie
 jaune
 dames
 betty
-helen
 échec
 boule
 bleue
@@ -801,11 +791,21 @@ oeufs
 prier
 frigo
 vince
-grant
 kilos
 album
 teddy
 robot
+relax
+mères
+vague
+lewis
+piégé
+buvez
+gâché
+phase
+fichu
+tuyau
+david
 jamais
 accord
 parler
@@ -940,7 +940,6 @@ jeunes
 entrez
 chacun
 foutre
-george
 ordres
 sortez
 diable
@@ -1030,9 +1029,7 @@ chiens
 shérif
 signal
 doigts
-daniel
 unique
-robert
 salaud
 passée
 pièces
@@ -1045,7 +1042,6 @@ malgré
 forces
 cinéma
 nouvel
-martin
 bougez
 succès
 faveur
@@ -1089,7 +1085,6 @@ paquet
 oiseau
 gardez
 mandat
-thomas
 ventre
 genoux
 refusé
@@ -1114,7 +1109,6 @@ lèvres
 tienne
 alerte
 commis
-arthur
 images
 amitié
 idiote
@@ -1171,7 +1165,6 @@ brûler
 sentez
 lâcher
 rempli
-victor
 venger
 feriez
 rythme
@@ -1180,7 +1173,6 @@ ballon
 élèves
 limite
 nathan
-sophie
 comité
 jackie
 portée
@@ -1206,6 +1198,14 @@ retire
 bouffe
 idiots
 volant
+expert
+poussé
+censée
+effets
+fruits
+risqué
+avouer
+passés
 comment
 quelque
 bonjour
@@ -1304,7 +1304,6 @@ envoyer
 doivent
 fallait
 vouloir
-michael
 vieille
 arrière
 arrivée
@@ -1435,7 +1434,6 @@ comptes
 million
 article
 attendu
-charles
 réponds
 parlons
 prépare
@@ -1504,7 +1502,6 @@ cabinet
 normale
 libérer
 annonce
-william
 raconté
 pensées
 prudent
@@ -1606,6 +1603,9 @@ royaume
 envoyez
 conduis
 rencard
+central
+collier
+correct
 pourquoi
 vraiment
 toujours
@@ -1984,7 +1984,6 @@ portrait
 présenté
 remarque
 désastre
-jennifer
 traverse
 jonathan
 souffert
@@ -2005,7 +2004,8 @@ héritage
 complice
 préparez
 ténèbres
-samantha
+trouvais
+révérend
 comprends
 seulement
 longtemps

@@ -174,7 +174,7 @@ fn start_game(model: Model, date: String) -> #(Model, Effect(Message)) {
           case model.word_bank {
             None -> #(Model(..model, screen: Loading), load_word_bank())
             Some(bank) ->
-              case puzzle.generate(bank, date) {
+              case puzzle.generate(bank, date, model.today) {
                 Error(reason) -> #(
                   Model(..model, screen: LoadError, load_error: reason),
                   effect.none(),

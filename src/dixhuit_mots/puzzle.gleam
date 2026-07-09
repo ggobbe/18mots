@@ -55,8 +55,12 @@ pub fn is_available_date(date: String, today: String) -> Bool {
   && is_on_or_before(date, today)
 }
 
-pub fn generate(bank: WordBank, date: String) -> Result(List(Round), String) {
-  case is_available_date(date, "9999-12-31") {
+pub fn generate(
+  bank: WordBank,
+  date: String,
+  today: String,
+) -> Result(List(Round), String) {
+  case is_available_date(date, today) {
     False -> Error("Cette date ne fait pas partie des archives disponibles.")
     True -> {
       let random =
