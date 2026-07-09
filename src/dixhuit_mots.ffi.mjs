@@ -3,6 +3,7 @@ import { Error as GleamError, Ok } from "./gleam.mjs";
 const resultsKey = "18mots:results:v1";
 const emptyResults = JSON.stringify({ schema_version: 1, results: [] });
 let keyListener = undefined;
+let countdownInterval = undefined;
 
 export function today_in_paris() {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -50,4 +51,46 @@ export function listen_for_keys(callback) {
 
   keyListener = (event) => callback(event.key);
   window.addEventListener("keydown", keyListener);
+}
+
+export function listen_for_next_countdown(callback) {
+  if (countdownInterval) return;
+
+  const tick = () => callback(next_countdown());
+  tick();
+  countdownInterval = window.setInterval(tick, 1000);
+}
+
+function next_countdown() {
+  const now = new Date();
+  const today = paris_day(now);
+  let low = now.getTime();
+  let high = low + 26 * 60 * 60 * 1000;
+
+  while (high - low > 1000) {
+    const middle = Math.floor((low + high) / 2);
+    if (paris_day(new Date(middle)) === today) low = middle;
+    else high = middle;
+  }
+
+  const remaining = Math.max(0, Math.floor((high - now.getTime()) / 1000));
+  const hours = Math.floor(remaining / 3600);
+  const minutes = Math.floor((remaining % 3600) / 60);
+  const seconds = remaining % 60;
+
+  return [hours, minutes, seconds]
+    .map((value) => String(value).padStart(2, "0"))
+    .join(":");
+}
+
+function paris_day(date) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Paris",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const part = (type) => parts.find((item) => item.type === type)?.value ?? "";
+
+  return `${part("year")}-${part("month")}-${part("day")}`;
 }

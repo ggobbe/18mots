@@ -108,6 +108,12 @@ input:focus-visible {
   padding: 44px 0 24px;
 }
 
+.welcome-unplayed {
+  display: grid;
+  gap: 18px;
+  justify-items: center;
+}
+
 .loading-mark,
 .welcome-number {
   display: grid;
@@ -183,7 +189,6 @@ h1 {
   text-underline-offset: 3px;
 }
 
-.played-today,
 .stats-line {
   display: flex;
   gap: 10px 18px;
@@ -192,11 +197,53 @@ h1 {
   flex-wrap: wrap;
 }
 
-.played-today p,
 .stats-line {
   color: var(--muted);
   font-size: 0.92rem;
   margin: 0;
+}
+
+.played-today {
+  display: grid;
+  max-width: 38ch;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.played-today p {
+  margin: 0;
+}
+
+.played-today-label {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.played-today-copy {
+  color: var(--ink);
+  font-size: 1.12rem;
+  font-weight: 850;
+  line-height: 1.35;
+}
+
+.played-today-target {
+  color: var(--muted);
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.played-today-target span {
+  color: var(--teal-dark);
+}
+
+.played-today-next {
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 800;
+  line-height: 1.35;
 }
 
 .stats-line {
@@ -266,13 +313,14 @@ h1 {
   border-color: var(--teal-dark);
   background: var(--teal);
   color: #fff;
-  transform: translateY(-2px);
+  animation: success-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .answer-assembly--incorrect .answer-slot {
   border-color: #8f2f2f;
   background: var(--danger);
   color: #fff;
+  animation: answer-shake 320ms ease;
 }
 
 .feedback {
@@ -313,6 +361,52 @@ h1 {
   background: var(--tile-pressed);
   color: #fff;
   transform: translateY(-2px);
+}
+
+.tile-grid--correct .letter-tile--selected {
+  border-color: var(--teal-dark);
+  background: var(--teal);
+  color: #fff;
+  animation: success-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.tile-grid--incorrect .letter-tile--selected {
+  border-color: #8f2f2f;
+  background: var(--danger);
+  color: #fff;
+  animation: answer-shake 320ms ease;
+}
+
+@keyframes success-pop {
+  0% {
+    transform: translateY(-2px) scale(1);
+  }
+
+  45% {
+    transform: translateY(-4px) scale(1.08);
+  }
+
+  100% {
+    transform: translateY(-2px) scale(1);
+  }
+}
+
+@keyframes answer-shake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+
+  25% {
+    transform: translateX(-4px);
+  }
+
+  50% {
+    transform: translateX(4px);
+  }
+
+  75% {
+    transform: translateX(-2px);
+  }
 }
 
 .game-hint {

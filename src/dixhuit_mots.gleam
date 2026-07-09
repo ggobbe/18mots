@@ -62,6 +62,7 @@ type Model {
     results: List(StoredResult),
     last_result: Option(StoredResult),
     answer_feedback: AnswerFeedback,
+    next_countdown: String,
     feedback: String,
     load_error: String,
   )
@@ -80,6 +81,7 @@ type Message {
   UserClearedSelection
   UserPressedKey(String)
   TimerTicked(Int)
+  NextCountdownTicked(String)
   AnswerFeedbackEnded(Int)
   RetryLoading
 }
@@ -107,13 +109,22 @@ fn initial_model(today: String) -> Model {
     results: [],
     last_result: None,
     answer_feedback: NoAnswerFeedback,
+    next_countdown: "--:--:--",
     feedback: "",
     load_error: "",
   )
 }
 
 fn init(model: Model) -> #(Model, Effect(Message)) {
-  #(model, effect.batch([load_word_bank(), load_results(), listen_for_keys()]))
+  #(
+    model,
+    effect.batch([
+      load_word_bank(),
+      load_results(),
+      listen_for_keys(),
+      listen_for_next_countdown(),
+    ]),
+  )
 }
 
 fn update(model: Model, message: Message) -> #(Model, Effect(Message)) {
@@ -166,6 +177,10 @@ fn update(model: Model, message: Message) -> #(Model, Effect(Message)) {
     UserClearedSelection -> clear_selection(model)
     UserPressedKey(key) -> handle_key(model, key)
     TimerTicked(token) -> handle_tick(model, token)
+    NextCountdownTicked(countdown) -> #(
+      Model(..model, next_countdown: countdown),
+      effect.none(),
+    )
     AnswerFeedbackEnded(token) -> finish_answer_feedback(model, token)
     RetryLoading -> #(
       Model(..model, screen: Loading, load_error: ""),
@@ -496,41 +511,46 @@ fn view_welcome(model: Model) -> Element(Message) {
 
   html.section([attribute.class("welcome-screen")], [
     html.div([attribute.class("welcome-number")], [html.text("18")]),
-    html.p([attribute.class("eyebrow")], [html.text("Défi quotidien")]),
-    html.h1([], [html.text("Remettez les lettres dans l'ordre.")]),
-    html.p([attribute.class("welcome-copy")], [
-      html.text("Trois mots de chaque longueur. Trente secondes par mot."),
-    ]),
     case played_today {
       None ->
-        html.button(
-          [
-            attribute.class("primary-action"),
-            attribute.type_("button"),
-            event.on_click(UserStartedToday),
-          ],
-          [html.text("Jouer aujourd'hui")],
-        )
-      Some(result) ->
-        html.div([attribute.class("played-today")], [
-          html.p([], [
-            html.text(
-              "Défi du jour terminé : " <> int.to_string(result.score) <> "/18",
-            ),
+        html.div([attribute.class("welcome-unplayed")], [
+          html.p([attribute.class("eyebrow")], [html.text("Défi quotidien")]),
+          html.h1([], [html.text("Remettez les lettres dans l'ordre.")]),
+          html.p([attribute.class("welcome-copy")], [
+            html.text("Dix-huit mots à retrouver."),
+            html.br([]),
+            html.text("Trente secondes par mot."),
           ]),
           html.button(
             [
-              attribute.class("secondary-action"),
+              attribute.class("primary-action"),
               attribute.type_("button"),
               event.on_click(UserStartedToday),
             ],
-            [html.text("Voir le résultat")],
+            [html.text("Jouer aujourd'hui")],
           ),
+        ])
+      Some(result) ->
+        html.div([attribute.class("played-today")], [
+          html.p([attribute.class("played-today-label")], [
+            html.text("Défi du jour terminé"),
+          ]),
+          html.p([attribute.class("played-today-copy")], [
+            html.text(
+              "Vous avez survécu à "
+              <> int.to_string(result.score)
+              <> " mots sur 18.",
+            ),
+          ]),
+          view_home_failed_target(result),
+          html.p([attribute.class("played-today-next")], [
+            html.text("Le prochain défi dans " <> model.next_countdown),
+          ]),
         ])
     },
     html.button(
       [
-        attribute.class("text-action"),
+        attribute.class("secondary-action"),
         attribute.type_("button"),
         event.on_click(UserOpenedArchive),
       ],
@@ -538,6 +558,17 @@ fn view_welcome(model: Model) -> Element(Message) {
     ),
     view_stats(model.results),
   ])
+}
+
+fn view_home_failed_target(result: StoredResult) -> Element(Message) {
+  case result.failed_target {
+    None -> html.text("")
+    Some(target) ->
+      html.p([attribute.class("played-today-target")], [
+        html.text("Mot manqué : "),
+        html.span([], [html.text(string.uppercase(target))]),
+      ])
+  }
 }
 
 fn view_game(model: Model) -> Element(Message) {
@@ -564,7 +595,7 @@ fn view_game(model: Model) -> Element(Message) {
         html.p([attribute.class("feedback"), attribute.aria_live("polite")], [
           html.text(model.feedback),
         ]),
-        view_tile_grid(round, model.selected_ids),
+        view_tile_grid(round, model.selected_ids, model.answer_feedback),
         html.p([attribute.class("game-hint")], [
           html.text("Cliquez le mot assemblé pour effacer votre sélection."),
         ]),
@@ -648,10 +679,15 @@ fn answer_slots(
 fn view_tile_grid(
   round: puzzle.Round,
   selected_ids: List(Int),
+  feedback: AnswerFeedback,
 ) -> Element(Message) {
   html.div(
     [
       attribute.class("tile-grid"),
+      attribute.classes([
+        #("tile-grid--correct", is_correct_feedback(feedback)),
+        #("tile-grid--incorrect", is_incorrect_feedback(feedback)),
+      ]),
       attribute.style("--columns", int.to_string(puzzle.columns(round))),
       attribute.role("group"),
       attribute.aria_label("Lettres disponibles"),
@@ -1022,6 +1058,13 @@ fn listen_for_keys() -> Effect(Message) {
   do_listen_for_keys(fn(key) { dispatch(UserPressedKey(key)) })
 }
 
+fn listen_for_next_countdown() -> Effect(Message) {
+  use dispatch <- effect.from
+  do_listen_for_next_countdown(fn(countdown) {
+    dispatch(NextCountdownTicked(countdown))
+  })
+}
+
 @external(javascript, "./dixhuit_mots.ffi.mjs", "today_in_paris")
 fn today_in_paris() -> String {
   puzzle.release_date
@@ -1049,5 +1092,10 @@ fn do_set_timeout(_delay: Int, _callback: fn() -> Nil) -> Nil {
 
 @external(javascript, "./dixhuit_mots.ffi.mjs", "listen_for_keys")
 fn do_listen_for_keys(_callback: fn(String) -> Nil) -> Nil {
+  Nil
+}
+
+@external(javascript, "./dixhuit_mots.ffi.mjs", "listen_for_next_countdown")
+fn do_listen_for_next_countdown(_callback: fn(String) -> Nil) -> Nil {
   Nil
 }
