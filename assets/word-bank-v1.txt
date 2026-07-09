@@ -4,7 +4,7 @@
 # source_commit: 525f9b560de45753a5ea01069454e72e9aa541c6
 # source_license: MIT (https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/LICENSE)
 # generated_at: 2026-07-09T20:19:31.516Z
-# selection: ranked French frequency list; 4-9 alphabetic NFC words; contractions, punctuation, duplicate spellings, a curated deny-list including names, and shared anagram signatures excluded.
+# selection: ranked French frequency list; 4-9 alphabetic NFC words; contractions, punctuation, duplicate spellings, a curated deny-list including names, and shared accent-insensitive anagram signatures excluded.
 # format: one lowercase French word per line after this header.
 pour
 nous
@@ -104,7 +104,6 @@ joli
 club
 aimé
 jure
-joué
 juge
 bord
 télé
@@ -165,7 +164,6 @@ jury
 zéro
 matt
 choc
-paye
 lève
 plat
 mène
@@ -175,11 +173,9 @@ prof
 jeff
 midi
 city
-posé
 sage
 puce
 chut
-côte
 ouai
 tués
 vive
@@ -195,9 +191,7 @@ stan
 doué
 gang
 show
-juré
 bite
-rêvé
 sara
 boss
 king
@@ -223,9 +217,7 @@ toby
 nate
 lord
 armé
-trés
 boit
-coté
 todd
 déçu
 beth
@@ -247,7 +239,6 @@ tuez
 coma
 gère
 dick
-crée
 noix
 bart
 saut
@@ -261,7 +252,6 @@ eaux
 what
 luxe
 cuir
-mené
 filé
 rory
 wade
@@ -273,7 +263,6 @@ pape
 bats
 hong
 just
-jugé
 judy
 tara
 homo
@@ -294,7 +283,6 @@ like
 pédé
 drew
 août
-tues
 clef
 hôte
 pull
@@ -314,7 +302,6 @@ yang
 banc
 pété
 down
-gene
 when
 xena
 boxe
@@ -325,12 +312,9 @@ fine
 mâle
 ciao
 chan
-pere
 pâle
-pére
 fées
 good
-basé
 case
 zack
 caca
@@ -354,7 +338,6 @@ vœux
 dons
 pèse
 vice
-déja
 hunt
 coca
 vidé
@@ -363,10 +346,8 @@ fuis
 jupe
 papi
 nuls
-îles
 cuba
 baie
-mêlé
 ncis
 joel
 grec
@@ -374,7 +355,6 @@ gwen
 ohio
 abus
 dawn
-gêné
 ring
 scan
 maux
@@ -383,7 +363,6 @@ pneu
 duel
 oses
 gray
-pige
 chad
 lavé
 want
@@ -395,13 +374,10 @@ sync
 soûl
 futé
 seau
-pète
 écho
 they
-fixé
 dîne
 noyé
-mére
 luis
 mlle
 john
@@ -461,14 +437,12 @@ droit
 parti
 terre
 belle
-donne
 jouer
 école
 vivre
 devez
 dites
 plein
-pensé
 cours
 peine
 prend
@@ -492,7 +466,6 @@ dîner
 livre
 chéri
 soyez
-plait
 sinon
 pièce
 aviez
@@ -552,7 +525,6 @@ verra
 bande
 henry
 croit
-tombé
 vidéo
 match
 chère
@@ -595,7 +567,6 @@ privé
 jambe
 gérer
 mince
-fermé
 odeur
 caché
 règle
@@ -606,7 +577,6 @@ resté
 plage
 eddie
 chris
-cache
 créer
 perds
 piège
@@ -640,7 +610,6 @@ ombre
 jette
 joues
 siège
-allés
 dieux
 major
 lundi
@@ -681,7 +650,6 @@ gaffe
 aient
 pizza
 jenny
-réglé
 foyer
 amuse
 mener
@@ -707,20 +675,16 @@ tapis
 cents
 navré
 finis
-forcé
 lutte
 jouez
 nommé
 haine
 fleur
 jeudi
-élève
 pêche
 brûle
 vingt
 final
-brûlé
-sauté
 ferez
 colle
 fallu
@@ -767,17 +731,13 @@ fêtes
 bruce
 panne
 bains
-êtres
 moche
 douée
 juifs
 miami
-placé
-péché
 katie
 derek
 ricky
-boite
 marty
 wayne
 union
@@ -799,7 +759,6 @@ relax
 mères
 vague
 lewis
-piégé
 buvez
 gâché
 phase
@@ -885,7 +844,6 @@ chemin
 visage
 soirée
 erreur
-ecoute
 devait
 occupe
 dormir
@@ -902,7 +860,6 @@ oublie
 petits
 battre
 réussi
-arrêté
 restez
 décidé
 bordel
@@ -931,7 +888,6 @@ envoie
 preuve
 vivant
 touche
-change
 droite
 gueule
 sentir
@@ -974,7 +930,6 @@ partez
 revenu
 copine
 faudra
-occupé
 grands
 église
 ennuis
@@ -984,7 +939,6 @@ projet
 rapide
 mignon
 tourne
-touché
 parole
 savons
 frères
@@ -1006,13 +960,11 @@ couple
 dégage
 joyeux
 aimait
-manqué
 emmène
 refuse
 mettez
 rentré
 alcool
-quitte
 couché
 disons
 caméra
@@ -1050,7 +1002,6 @@ membre
 jardin
 saison
 montré
-frappe
 gosses
 assure
 mètres
@@ -1087,14 +1038,12 @@ gardez
 mandat
 ventre
 genoux
-refusé
 commun
 verras
 chante
 fiston
 passez
 talent
-couche
 emploi
 privée
 entend
@@ -1120,7 +1069,6 @@ répond
 achète
 garage
 gamins
-tourné
 devine
 agence
 donnes
@@ -1152,7 +1100,6 @@ débile
 studio
 désert
 larmes
-décide
 prénom
 fasses
 vivent
@@ -1186,14 +1133,12 @@ aidera
 amanda
 alarme
 étoile
-gâcher
 russes
 howard
 passes
 prouve
 temple
 échoué
-écouté
 retire
 bouffe
 idiots
@@ -1205,7 +1150,6 @@ effets
 fruits
 risqué
 avouer
-passés
 comment
 quelque
 bonjour
@@ -1232,7 +1176,6 @@ affaire
 endroit
 pouvoir
 minutes
-demandé
 arrêter
 chambre
 voulait
@@ -1334,7 +1277,6 @@ contact
 preuves
 exemple
 société
-ecoutez
 devient
 dommage
 colonel
@@ -1367,7 +1309,6 @@ village
 réalité
 choisir
 énergie
-utilise
 enlever
 épouser
 suspect
@@ -1378,7 +1319,6 @@ toucher
 mémoire
 contrat
 couteau
-regardé
 courage
 richard
 propres
@@ -1406,7 +1346,6 @@ détails
 pourras
 sourire
 quelles
-préféré
 costume
 enfoiré
 données
@@ -1446,10 +1385,8 @@ membres
 conduit
 passage
 ressens
-accepte
 amusant
 fantôme
-ouverte
 manquer
 chevaux
 fatigué
@@ -1473,7 +1410,6 @@ appelée
 risques
 chinois
 aveugle
-cherché
 station
 célèbre
 devenue
@@ -1487,7 +1423,6 @@ entière
 passera
 sommeil
 cellule
-évident
 théâtre
 rivière
 revenez
@@ -1502,7 +1437,6 @@ cabinet
 normale
 libérer
 annonce
-raconté
 pensées
 prudent
 reculez
@@ -1516,14 +1450,11 @@ maisons
 liquide
 paroles
 période
-préparé
 fromage
 essence
 chaleur
 oiseaux
-supposé
 supplie
-vérifie
 occupée
 dégagez
 cadeaux
@@ -1538,7 +1469,6 @@ choisis
 inquiet
 science
 revenue
-attaqué
 attrape
 esprits
 jackson
@@ -1546,7 +1476,6 @@ avocats
 angeles
 opinion
 remonte
-attrapé
 complet
 excusez
 couloir
@@ -1596,7 +1525,6 @@ profond
 possède
 tromper
 protège
-connait
 couvert
 malheur
 royaume
@@ -1640,7 +1568,6 @@ commence
 inquiète
 sûrement
 semaines
-commencé
 continue
 mauvaise
 accident
@@ -1698,7 +1625,6 @@ portable
 préparer
 arrivent
 victimes
-retrouve
 arranger
 accepter
 nouveaux
@@ -1915,7 +1841,6 @@ cassette
 instinct
 excitant
 original
-commandé
 activité
 éternité
 poubelle
@@ -1968,7 +1893,6 @@ centrale
 méchante
 généreux
 officiel
-embrassé
 savaient
 entendue
 cuisiner
@@ -1981,10 +1905,7 @@ détendre
 imagines
 complexe
 portrait
-présenté
-remarque
 désastre
-traverse
 jonathan
 souffert
 autopsie
@@ -2052,9 +1973,7 @@ vêtements
 présenter
 programme
 meilleurs
-travaillé
 spectacle
-rencontre
 découvrir
 attendais
 histoires
@@ -2131,7 +2050,6 @@ pourrions
 blessures
 cherchais
 surveille
-abandonne
 cauchemar
 construit
 centaines
@@ -2356,11 +2274,8 @@ gentiment
 visiteurs
 occuperai
 structure
-considéré
 explosifs
 poursuite
-recherché
-téléphoné
 relecture
 fonctions
 capacités
