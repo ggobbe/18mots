@@ -4,6 +4,7 @@ import gleam/int
 import gleam/json
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/order.{type Order, Gt, Lt}
 import gleam/string
 import lustre
 import lustre/attribute
@@ -34,6 +35,10 @@ type StoredResult {
     status: String,
     failed_target: Option(String),
   )
+}
+
+type DateParts {
+  DateParts(year: Int, month: Int, day: Int)
 }
 
 type AnswerFeedback {
@@ -70,6 +75,7 @@ type Message {
   UserOpenedWelcome
   UserChangedArchiveDate(String)
   UserStartedArchive
+  UserSelectedArchiveDate(String)
   UserSelectedTile(Int)
   UserClearedSelection
   UserPressedKey(String)
@@ -107,7 +113,7 @@ fn initial_model(today: String) -> Model {
 }
 
 fn init(model: Model) -> #(Model, Effect(Message)) {
-  #(model, effect.batch([load_word_bank(), load_results()]))
+  #(model, effect.batch([load_word_bank(), load_results(), listen_for_keys()]))
 }
 
 fn update(model: Model, message: Message) -> #(Model, Effect(Message)) {
@@ -154,6 +160,8 @@ fn update(model: Model, message: Message) -> #(Model, Effect(Message)) {
       effect.none(),
     )
     UserStartedArchive -> start_game(model, model.archive_date)
+    UserSelectedArchiveDate(date) ->
+      start_game(Model(..model, archive_date: date), date)
     UserSelectedTile(id) -> select_tile(model, id)
     UserClearedSelection -> clear_selection(model)
     UserPressedKey(key) -> handle_key(model, key)
@@ -446,9 +454,7 @@ fn view(model: Model) -> Element(Message) {
   html.main(
     [
       attribute.class("app-shell"),
-      attribute.tabindex(0),
       attribute.aria_label("18 Mots"),
-      event.on_keydown(UserPressedKey),
     ],
     [
       html.header([attribute.class("app-header")], [
@@ -528,7 +534,7 @@ fn view_welcome(model: Model) -> Element(Message) {
         attribute.type_("button"),
         event.on_click(UserOpenedArchive),
       ],
-      [html.text("Choisir une date")],
+      [html.text("Archives")],
     ),
     view_stats(model.results),
   ])
@@ -726,28 +732,9 @@ fn view_archive(model: Model) -> Element(Message) {
     html.p([attribute.class("eyebrow")], [html.text("Archives")]),
     html.h1([], [html.text("Rejouer un défi passé")]),
     html.p([attribute.class("archive-copy")], [
-      html.text(
-        "Chaque date garde la même séquence. Un résultat local bloque les nouvelles tentatives.",
-      ),
+      html.text("Les 30 derniers défis disponibles, avec vos scores locaux."),
     ]),
-    html.div([attribute.class("date-control")], [
-      html.input([
-        attribute.type_("date"),
-        attribute.value(model.archive_date),
-        attribute.min(puzzle.release_date),
-        attribute.max(model.today),
-        attribute.aria_label("Date du défi"),
-        event.on_input(UserChangedArchiveDate),
-      ]),
-      html.button(
-        [
-          attribute.class("primary-action"),
-          attribute.type_("button"),
-          event.on_click(UserStartedArchive),
-        ],
-        [html.text("Ouvrir le défi")],
-      ),
-    ]),
+    html.div([attribute.class("archive-list")], archive_rows(model)),
     html.p([attribute.class("feedback"), attribute.aria_live("polite")], [
       html.text(model.feedback),
     ]),
@@ -760,6 +747,165 @@ fn view_archive(model: Model) -> Element(Message) {
       [html.text("Retour")],
     ),
   ])
+}
+
+fn archive_rows(model: Model) -> List(Element(Message)) {
+  let recent_dates = archive_dates(model.today, 30)
+  let played_dates = older_played_dates(model.results, recent_dates)
+
+  list.append(recent_dates, played_dates)
+  |> list.map(fn(date) { archive_row(date, find_result(model.results, date)) })
+}
+
+fn older_played_dates(
+  results: List(StoredResult),
+  recent_dates: List(String),
+) -> List(String) {
+  old_result_dates(results, recent_dates)
+  |> list.sort(descending_date)
+}
+
+fn old_result_dates(
+  results: List(StoredResult),
+  recent_dates: List(String),
+) -> List(String) {
+  case results {
+    [] -> []
+    [result, ..rest] ->
+      case list.contains(recent_dates, result.date) {
+        True -> old_result_dates(rest, recent_dates)
+        False -> [result.date, ..old_result_dates(rest, recent_dates)]
+      }
+  }
+}
+
+fn descending_date(left: String, right: String) -> Order {
+  case string.compare(left, right) {
+    Lt -> Gt
+    Gt -> Lt
+    order -> order
+  }
+}
+
+fn archive_row(date: String, result: Option(StoredResult)) -> Element(Message) {
+  let played = is_some(result)
+
+  html.button(
+    [
+      attribute.classes([
+        #("archive-row", True),
+        #("archive-row--played", played),
+      ]),
+      attribute.type_("button"),
+      attribute.disabled(played),
+      event.on_click(UserSelectedArchiveDate(date)),
+    ],
+    [
+      html.span([attribute.class("archive-row-date")], [html.text(date)]),
+      html.span(
+        [
+          attribute.classes([
+            #("archive-row-score", True),
+            #("archive-row-score--played", played),
+          ]),
+        ],
+        [html.text(archive_row_label(result))],
+      ),
+    ],
+  )
+}
+
+fn archive_row_label(result: Option(StoredResult)) -> String {
+  case result {
+    Some(result) -> int.to_string(result.score) <> "/18"
+    None -> "À jouer"
+  }
+}
+
+fn is_some(option: Option(a)) -> Bool {
+  case option {
+    Some(_) -> True
+    None -> False
+  }
+}
+
+fn archive_dates(today: String, limit: Int) -> List(String) {
+  case limit <= 0 || !puzzle.is_available_date(today, today) {
+    True -> []
+    False -> [today, ..previous_archive_dates(today, limit - 1)]
+  }
+}
+
+fn previous_archive_dates(date: String, remaining: Int) -> List(String) {
+  case remaining <= 0 {
+    True -> []
+    False ->
+      case previous_date(date) {
+        None -> []
+        Some(previous) ->
+          case puzzle.is_available_date(previous, date) {
+            False -> []
+            True -> [
+              previous,
+              ..previous_archive_dates(previous, remaining - 1)
+            ]
+          }
+      }
+  }
+}
+
+fn previous_date(date: String) -> Option(String) {
+  case parse_date(date) {
+    None -> None
+    Some(DateParts(year, month, day)) ->
+      case day > 1 {
+        True -> Some(format_date(year, month, day - 1))
+        False ->
+          case month > 1 {
+            True ->
+              Some(format_date(year, month - 1, days_in_month(year, month - 1)))
+            False -> Some(format_date(year - 1, 12, 31))
+          }
+      }
+  }
+}
+
+fn parse_date(date: String) -> Option(DateParts) {
+  case string.split(date, "-") {
+    [year, month, day] ->
+      case int.parse(year), int.parse(month), int.parse(day) {
+        Ok(year), Ok(month), Ok(day) -> Some(DateParts(year:, month:, day:))
+        _, _, _ -> None
+      }
+    _ -> None
+  }
+}
+
+fn format_date(year: Int, month: Int, day: Int) -> String {
+  int.to_string(year) <> "-" <> pad2(month) <> "-" <> pad2(day)
+}
+
+fn pad2(value: Int) -> String {
+  case value < 10 {
+    True -> "0" <> int.to_string(value)
+    False -> int.to_string(value)
+  }
+}
+
+fn days_in_month(year: Int, month: Int) -> Int {
+  case month {
+    2 ->
+      case is_leap_year(year) {
+        True -> 29
+        False -> 28
+      }
+    4 | 6 | 9 | 11 -> 30
+    _ -> 31
+  }
+}
+
+fn is_leap_year(year: Int) -> Bool {
+  year % 400 == 0 || year % 4 == 0 && year % 100 != 0
 }
 
 fn view_load_error(model: Model) -> Element(Message) {
@@ -871,6 +1017,11 @@ fn schedule_answer_feedback_end(token: Int, delay: Int) -> Effect(Message) {
   do_set_timeout(delay, fn() { dispatch(AnswerFeedbackEnded(token)) })
 }
 
+fn listen_for_keys() -> Effect(Message) {
+  use dispatch <- effect.from
+  do_listen_for_keys(fn(key) { dispatch(UserPressedKey(key)) })
+}
+
 @external(javascript, "./dixhuit_mots.ffi.mjs", "today_in_paris")
 fn today_in_paris() -> String {
   puzzle.release_date
@@ -893,5 +1044,10 @@ fn do_save_results(_serialized: String) -> Nil {
 
 @external(javascript, "./dixhuit_mots.ffi.mjs", "set_timeout")
 fn do_set_timeout(_delay: Int, _callback: fn() -> Nil) -> Nil {
+  Nil
+}
+
+@external(javascript, "./dixhuit_mots.ffi.mjs", "listen_for_keys")
+fn do_listen_for_keys(_callback: fn(String) -> Nil) -> Nil {
   Nil
 }

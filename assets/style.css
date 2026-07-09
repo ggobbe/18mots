@@ -363,22 +363,57 @@ h1 {
   justify-content: center;
 }
 
-.date-control {
+.archive-list {
   display: flex;
-  width: min(100%, 360px);
-  gap: 10px;
-  flex-wrap: wrap;
-  justify-content: center;
+  width: min(100%, 380px);
+  max-height: min(52vh, 520px);
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+  padding: 2px 4px 8px;
 }
 
-.date-control input {
-  flex: 1 1 156px;
-  min-width: 0;
+.archive-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
   border: 2px solid var(--ink);
   border-radius: 8px;
   background: var(--surface);
   color: var(--ink);
-  padding: 10px 12px;
+  padding: 11px 12px;
+  text-align: left;
+}
+
+.archive-row--played {
+  border-color: var(--line);
+  background: #f0efe9;
+  color: var(--muted);
+  cursor: default;
+}
+
+.archive-row--played:disabled {
+  opacity: 1;
+}
+
+.archive-row-date,
+.archive-row-score {
+  font-weight: 850;
+}
+
+.archive-row-score {
+  border-radius: 999px;
+  background: var(--tile);
+  color: var(--muted);
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+
+.archive-row-score--played {
+  background: var(--line);
+  color: var(--muted);
 }
 
 @media (max-width: 420px) {

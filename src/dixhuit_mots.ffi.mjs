@@ -2,6 +2,7 @@ import { Error as GleamError, Ok } from "./gleam.mjs";
 
 const resultsKey = "18mots:results:v1";
 const emptyResults = JSON.stringify({ schema_version: 1, results: [] });
+let keyListener = undefined;
 
 export function today_in_paris() {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -42,4 +43,11 @@ export function save_results(serialized) {
 
 export function set_timeout(delay, callback) {
   window.setTimeout(callback, delay);
+}
+
+export function listen_for_keys(callback) {
+  if (keyListener) return;
+
+  keyListener = (event) => callback(event.key);
+  window.addEventListener("keydown", keyListener);
 }
