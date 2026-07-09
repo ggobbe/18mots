@@ -1,6 +1,7 @@
 import { Error as GleamError, Ok } from "./gleam.mjs";
 
 const resultsKey = "18mots:results:v1";
+const activeAttemptKey = "18mots:active-attempt:v1";
 const emptyResults = JSON.stringify({ schema_version: 1, results: [] });
 let keyListener = undefined;
 let countdownInterval = undefined;
@@ -34,11 +35,35 @@ export function load_results(callback) {
   }
 }
 
+export function load_active_attempt(callback) {
+  try {
+    const serialized = window.localStorage.getItem(activeAttemptKey);
+    if (serialized === null) throw new Error("No active attempt");
+    callback(new Ok(serialized));
+  } catch (error) {
+    callback(new GleamError(String(error?.message ?? error)));
+  }
+}
+
 export function save_results(serialized) {
   try {
     window.localStorage.setItem(resultsKey, serialized);
   } catch {
     // Local persistence is optional; a storage failure must not stop play.
+  }
+}
+
+export function save_active_attempt(serialized) {
+  try {
+    window.localStorage.setItem(activeAttemptKey, serialized);
+  } catch {
+  }
+}
+
+export function clear_active_attempt() {
+  try {
+    window.localStorage.removeItem(activeAttemptKey);
+  } catch {
   }
 }
 

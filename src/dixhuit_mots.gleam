@@ -37,6 +37,10 @@ type StoredResult {
   )
 }
 
+type ActiveAttempt {
+  ActiveAttempt(date: String, round_index: Int, seconds_left: Int)
+}
+
 type DateParts {
   DateParts(year: Int, month: Int, day: Int)
 }
@@ -60,6 +64,7 @@ type Model {
     seconds_left: Int,
     timer_token: Int,
     results: List(StoredResult),
+    active_attempt: Option(ActiveAttempt),
     last_result: Option(StoredResult),
     answer_feedback: AnswerFeedback,
     next_countdown: String,
@@ -71,6 +76,8 @@ type Model {
 type Message {
   WordBankLoaded(Result(String, String))
   StorageLoaded(Result(String, String))
+  ActiveAttemptLoaded(Result(String, String))
+  TryResumeActiveAttempt
   UserStartedToday
   UserOpenedArchive
   UserOpenedWelcome
@@ -107,6 +114,7 @@ fn initial_model(today: String) -> Model {
     seconds_left: initial_seconds,
     timer_token: 0,
     results: [],
+    active_attempt: None,
     last_result: None,
     answer_feedback: NoAnswerFeedback,
     next_countdown: "--:--:--",
@@ -121,6 +129,7 @@ fn init(model: Model) -> #(Model, Effect(Message)) {
     effect.batch([
       load_word_bank(),
       load_results(),
+      load_active_attempt(),
       listen_for_keys(),
       listen_for_next_countdown(),
     ]),
@@ -133,7 +142,7 @@ fn update(model: Model, message: Message) -> #(Model, Effect(Message)) {
       case puzzle.parse_word_bank(contents) {
         Ok(bank) -> #(
           Model(..model, screen: Welcome, word_bank: Some(bank)),
-          effect.none(),
+          effect.batch([resume_active_attempt()]),
         )
         Error(reason) -> #(
           Model(..model, screen: LoadError, load_error: reason),
@@ -157,6 +166,16 @@ fn update(model: Model, message: Message) -> #(Model, Effect(Message)) {
       }
 
     StorageLoaded(Error(_)) -> #(model, effect.none())
+    ActiveAttemptLoaded(Ok(serialized)) ->
+      case json.parse(serialized, active_attempt_decoder()) {
+        Ok(attempt) -> #(
+          Model(..model, active_attempt: Some(attempt)),
+          effect.batch([resume_active_attempt()]),
+        )
+        Error(_) -> #(model, effect.none())
+      }
+    ActiveAttemptLoaded(Error(_)) -> #(model, effect.none())
+    TryResumeActiveAttempt -> try_resume_active_attempt(model)
     UserStartedToday -> start_game(model, model.today)
     UserOpenedArchive -> #(
       Model(..model, screen: Archive, feedback: ""),
@@ -186,6 +205,13 @@ fn update(model: Model, message: Message) -> #(Model, Effect(Message)) {
       Model(..model, screen: Loading, load_error: ""),
       load_word_bank(),
     )
+  }
+}
+
+fn try_resume_active_attempt(model: Model) -> #(Model, Effect(Message)) {
+  case model.screen, model.word_bank, model.active_attempt {
+    Welcome, Some(_), Some(attempt) -> start_game(model, attempt.date)
+    _, _, _ -> #(model, effect.none())
   }
 }
 
@@ -223,25 +249,39 @@ fn start_game(model: Model, date: String) -> #(Model, Effect(Message)) {
                 )
                 Ok(rounds) -> {
                   let token = model.timer_token + 1
+                  let attempt = resume_attempt(model, date)
                   let next =
                     Model(
                       ..model,
                       screen: Playing,
                       date: date,
                       rounds:,
-                      round_index: 0,
+                      round_index: attempt.round_index,
                       selected_ids: [],
-                      seconds_left: initial_seconds,
+                      seconds_left: attempt.seconds_left,
                       timer_token: token,
                       last_result: None,
                       answer_feedback: NoAnswerFeedback,
                       feedback: "",
                     )
-                  #(next, schedule_tick(token))
+                  #(
+                    next,
+                    effect.batch([
+                      schedule_tick(token),
+                      save_active_attempt(next),
+                    ]),
+                  )
                 }
               }
           }
       }
+  }
+}
+
+fn resume_attempt(model: Model, date: String) -> ActiveAttempt {
+  case model.active_attempt {
+    Some(attempt) if attempt.date == date -> attempt
+    _ -> ActiveAttempt(date:, round_index: 0, seconds_left: initial_seconds)
   }
 }
 
@@ -360,7 +400,10 @@ fn finish_answer_feedback(
               answer_feedback: NoAnswerFeedback,
               feedback: "Bien joué.",
             )
-          #(next, schedule_tick(next_token))
+          #(
+            next,
+            effect.batch([schedule_tick(next_token), save_active_attempt(next)]),
+          )
         }
       }
     Playing, IncorrectAnswer(active_token) if token == active_token -> #(
@@ -390,7 +433,10 @@ fn handle_tick(model: Model, token: Int) -> #(Model, Effect(Message)) {
           )
         False -> {
           let next = Model(..model, seconds_left: model.seconds_left - 1)
-          #(next, schedule_tick(token))
+          #(
+            next,
+            effect.batch([schedule_tick(token), save_active_attempt(next)]),
+          )
         }
       }
   }
@@ -416,7 +462,7 @@ fn finish_game(
       feedback: "",
     )
 
-  #(next, save_results(results))
+  #(next, effect.batch([save_results(results), clear_active_attempt()]))
 }
 
 fn failed_target(model: Model) -> Option(String) {
@@ -1004,6 +1050,13 @@ fn stored_result_decoder() -> decode.Decoder(StoredResult) {
   decode.success(StoredResult(date:, score:, status:, failed_target:))
 }
 
+fn active_attempt_decoder() -> decode.Decoder(ActiveAttempt) {
+  use date <- decode.field("date", decode.string)
+  use round_index <- decode.field("round_index", decode.int)
+  use seconds_left <- decode.field("seconds_left", decode.int)
+  decode.success(ActiveAttempt(date:, round_index:, seconds_left:))
+}
+
 fn encode_results(results: List(StoredResult)) -> String {
   json.object([
     #("schema_version", json.int(1)),
@@ -1019,6 +1072,15 @@ fn encode_result(result: StoredResult) -> json.Json {
     #("status", json.string(result.status)),
     #("failed_target", encode_optional_string(result.failed_target)),
   ])
+}
+
+fn encode_active_attempt(attempt: ActiveAttempt) -> String {
+  json.object([
+    #("date", json.string(attempt.date)),
+    #("round_index", json.int(attempt.round_index)),
+    #("seconds_left", json.int(attempt.seconds_left)),
+  ])
+  |> json.to_string
 }
 
 fn encode_optional_string(value: Option(String)) -> json.Json {
@@ -1038,9 +1100,40 @@ fn load_results() -> Effect(Message) {
   do_load_results(fn(result) { dispatch(StorageLoaded(result)) })
 }
 
+fn load_active_attempt() -> Effect(Message) {
+  use dispatch <- effect.from
+  do_load_active_attempt(fn(result) { dispatch(ActiveAttemptLoaded(result)) })
+}
+
 fn save_results(results: List(StoredResult)) -> Effect(message) {
   use _ <- effect.from
   do_save_results(encode_results(results))
+}
+
+fn save_active_attempt(model: Model) -> Effect(message) {
+  use _ <- effect.from
+
+  case model.screen == Playing {
+    True ->
+      do_save_active_attempt(
+        encode_active_attempt(ActiveAttempt(
+          date: model.date,
+          round_index: model.round_index,
+          seconds_left: model.seconds_left,
+        )),
+      )
+    False -> Nil
+  }
+}
+
+fn clear_active_attempt() -> Effect(message) {
+  use _ <- effect.from
+  do_clear_active_attempt()
+}
+
+fn resume_active_attempt() -> Effect(Message) {
+  use dispatch <- effect.from
+  dispatch(TryResumeActiveAttempt)
 }
 
 fn schedule_tick(token: Int) -> Effect(Message) {
@@ -1080,8 +1173,23 @@ fn do_load_results(_callback: fn(Result(String, String)) -> Nil) -> Nil {
   Nil
 }
 
+@external(javascript, "./dixhuit_mots.ffi.mjs", "load_active_attempt")
+fn do_load_active_attempt(_callback: fn(Result(String, String)) -> Nil) -> Nil {
+  Nil
+}
+
 @external(javascript, "./dixhuit_mots.ffi.mjs", "save_results")
 fn do_save_results(_serialized: String) -> Nil {
+  Nil
+}
+
+@external(javascript, "./dixhuit_mots.ffi.mjs", "save_active_attempt")
+fn do_save_active_attempt(_serialized: String) -> Nil {
+  Nil
+}
+
+@external(javascript, "./dixhuit_mots.ffi.mjs", "clear_active_attempt")
+fn do_clear_active_attempt() -> Nil {
   Nil
 }
 
