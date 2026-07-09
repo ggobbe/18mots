@@ -7,7 +7,17 @@ pub const release_date = "2026-07-01"
 
 pub const word_bank_version = "v1"
 
-pub const rounds_per_length = 3
+const four_letter_rounds = 2
+
+const five_letter_rounds = 6
+
+const six_letter_rounds = 6
+
+const seven_letter_rounds = 2
+
+const eight_letter_rounds = 1
+
+const nine_letter_rounds = 1
 
 const random_modulus = 2_147_483_647
 
@@ -65,20 +75,27 @@ pub fn generate(
     True -> {
       let random =
         Random(seed_from_key("18-mots|" <> word_bank_version <> "|" <> date))
-      let #(four, after_four) = rounds_from_bucket(bank.four, 1, random)
-      let #(five, after_five) = rounds_from_bucket(bank.five, 4, after_four)
-      let #(six, after_six) = rounds_from_bucket(bank.six, 7, after_five)
-      let #(seven, after_seven) = rounds_from_bucket(bank.seven, 10, after_six)
+      let #(four, after_four) =
+        rounds_from_bucket(bank.four, 1, four_letter_rounds, random)
+      let #(five, after_five) =
+        rounds_from_bucket(bank.five, 3, five_letter_rounds, after_four)
+      let #(six, after_six) =
+        rounds_from_bucket(bank.six, 9, six_letter_rounds, after_five)
+      let #(seven, after_seven) =
+        rounds_from_bucket(bank.seven, 15, seven_letter_rounds, after_six)
       let #(eight, after_eight) =
-        rounds_from_bucket(bank.eight, 13, after_seven)
-      let #(nine, _) = rounds_from_bucket(bank.nine, 16, after_eight)
+        rounds_from_bucket(bank.eight, 17, eight_letter_rounds, after_seven)
+      let #(nine, after_nine) =
+        rounds_from_bucket(bank.nine, 18, nine_letter_rounds, after_eight)
 
-      Ok(list.append(
+      Ok(sort_then_soften_rounds(
         four,
-        list.append(
-          five,
-          list.append(six, list.append(seven, list.append(eight, nine))),
-        ),
+        five,
+        six,
+        seven,
+        eight,
+        nine,
+        after_nine,
       ))
     }
   }
@@ -152,20 +169,101 @@ fn add_word(bank: WordBank, word: String) -> WordBank {
 }
 
 fn has_minimum_words(bank: WordBank) -> Bool {
-  list.length(bank.four) >= rounds_per_length
-  && list.length(bank.five) >= rounds_per_length
-  && list.length(bank.six) >= rounds_per_length
-  && list.length(bank.seven) >= rounds_per_length
-  && list.length(bank.eight) >= rounds_per_length
-  && list.length(bank.nine) >= rounds_per_length
+  list.length(bank.four) >= four_letter_rounds
+  && list.length(bank.five) >= five_letter_rounds
+  && list.length(bank.six) >= six_letter_rounds
+  && list.length(bank.seven) >= seven_letter_rounds
+  && list.length(bank.eight) >= eight_letter_rounds
+  && list.length(bank.nine) >= nine_letter_rounds
 }
 
 fn rounds_from_bucket(
   words: List(String),
   first_number: Int,
+  count: Int,
   random: Random,
 ) -> #(List(Round), Random) {
-  pick_rounds(words, first_number, rounds_per_length, [], random, [])
+  pick_rounds(words, first_number, count, [], random, [])
+}
+
+fn sort_then_soften_rounds(
+  four: List(Round),
+  five: List(Round),
+  six: List(Round),
+  seven: List(Round),
+  eight: List(Round),
+  nine: List(Round),
+  random: Random,
+) -> List(Round) {
+  let assert [four_a, four_b] = four
+  let assert [five_a, five_b, five_c, five_d, five_e, five_f] = five
+  let assert [six_a, six_b, six_c, six_d, six_e, six_f] = six
+  let assert [seven_a, seven_b] = seven
+  let assert [eight_a] = eight
+  let assert [nine_a] = nine
+
+  list.append(
+    [four_a, four_b],
+    list.append(
+      soften_middle(
+        [
+          five_a,
+          five_b,
+          five_c,
+          five_d,
+          five_e,
+          five_f,
+          six_a,
+          six_b,
+          six_c,
+          six_d,
+          six_e,
+          six_f,
+        ],
+        random,
+      ),
+      [seven_a, seven_b, eight_a, nine_a],
+    ),
+  )
+  |> renumber_rounds(1)
+}
+
+fn soften_middle(rounds: List(Round), random: Random) -> List(Round) {
+  let #(value, after_count) = next(random)
+  do_invert_rounds(rounds, 2 + value % 3, after_count)
+}
+
+fn do_invert_rounds(
+  rounds: List(Round),
+  remaining: Int,
+  random: Random,
+) -> List(Round) {
+  case remaining {
+    0 -> rounds
+    _ -> {
+      let #(value, next_random) = next(random)
+      let index = value % 11
+      do_invert_rounds(swap_adjacent(rounds, index), remaining - 1, next_random)
+    }
+  }
+}
+
+fn swap_adjacent(rounds: List(Round), index: Int) -> List(Round) {
+  case rounds, index {
+    [left, right, ..rest], 0 -> [right, left, ..rest]
+    [round, ..rest], _ -> [round, ..swap_adjacent(rest, index - 1)]
+    [], _ -> []
+  }
+}
+
+fn renumber_rounds(rounds: List(Round), number: Int) -> List(Round) {
+  case rounds {
+    [] -> []
+    [round, ..rest] -> [
+      Round(..round, number:),
+      ..renumber_rounds(rest, number + 1)
+    ]
+  }
 }
 
 fn pick_rounds(

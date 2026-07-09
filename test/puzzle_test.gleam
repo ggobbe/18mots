@@ -1,4 +1,5 @@
 import dixhuit_mots/puzzle
+import gleam/int
 import gleam/list
 import gleam/option.{Some}
 import gleeunit/should
@@ -11,9 +12,12 @@ pub fn puzzle_test() {
   should.equal(first, second)
   should.equal(18, list.length(first))
   should.equal(
-    [4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9],
-    round_lengths(first),
+    [4, 4, 5, 5, 5, 5, 5, 5, 6, 6, 6, 6, 6, 6, 7, 7, 8, 9],
+    round_lengths(first) |> list.sort(int.compare),
   )
+  should.equal([4, 4], round_lengths(first) |> list.take(2))
+  should.equal([7, 7, 8, 9], last_lengths(first, 4))
+  should.equal(9, last_length(first))
 }
 
 pub fn available_date_test() {
@@ -67,6 +71,20 @@ fn round_lengths(rounds: List(puzzle.Round)) -> List(Int) {
     [] -> []
     [round, ..rest] -> [puzzle.tile_count(round), ..round_lengths(rest)]
   }
+}
+
+fn last_length(rounds: List(puzzle.Round)) -> Int {
+  case rounds {
+    [] -> 0
+    [round] -> puzzle.tile_count(round)
+    [_, ..rest] -> last_length(rest)
+  }
+}
+
+fn last_lengths(rounds: List(puzzle.Round), count: Int) -> List(Int) {
+  rounds
+  |> list.drop(list.length(rounds) - count)
+  |> round_lengths
 }
 
 fn test_word_bank() -> String {
