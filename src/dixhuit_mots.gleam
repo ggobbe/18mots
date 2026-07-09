@@ -560,11 +560,18 @@ fn view(model: Model) -> Element(Message) {
           ],
           [html.text("18 Mots")],
         ),
-        html.p([attribute.class("header-date")], [html.text(model.today)]),
+        html.p([attribute.class("header-date")], [html.text(header_date(model))]),
       ]),
       view_screen(model),
     ],
   )
+}
+
+fn header_date(model: Model) -> String {
+  case model.screen {
+    Playing | Results -> model.date
+    _ -> model.today
+  }
 }
 
 fn view_screen(model: Model) -> Element(Message) {
