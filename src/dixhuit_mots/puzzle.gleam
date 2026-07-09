@@ -1,0 +1,335 @@
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/order.{Gt, Lt}
+import gleam/string
+
+pub const release_date = "2026-07-09"
+pub const word_bank_version = "v1"
+pub const rounds_per_length = 3
+
+const random_modulus = 2_147_483_647
+const random_multiplier = 48_271
+
+pub type WordBank {
+  WordBank(
+    four: List(String),
+    five: List(String),
+    six: List(String),
+    seven: List(String),
+    eight: List(String),
+    nine: List(String),
+  )
+}
+
+pub type Tile {
+  Tile(id: Int, letter: String)
+}
+
+pub type Round {
+  Round(number: Int, target: String, tiles: List(Tile))
+}
+
+type Random {
+  Random(seed: Int)
+}
+
+pub fn parse_word_bank(contents: String) -> Result(WordBank, String) {
+  let bank =
+    contents
+    |> string.split("\n")
+    |> list.fold(empty_word_bank(), fn(bank, line) { add_line(bank, line) })
+
+  case has_minimum_words(bank) {
+    True -> Ok(bank)
+    False -> Error("La liste de mots ne contient pas assez de mots par longueur.")
+  }
+}
+
+pub fn is_available_date(date: String, today: String) -> Bool {
+  string.length(date) == 10
+    && is_on_or_after(date, release_date)
+    && is_on_or_before(date, today)
+}
+
+pub fn generate(bank: WordBank, date: String) -> Result(List(Round), String) {
+  case is_available_date(date, "9999-12-31") {
+    False -> Error("Cette date ne fait pas partie des archives disponibles.")
+    True -> {
+      let random = Random(seed_from_key("18-mots|" <> word_bank_version <> "|" <> date))
+      let #(four, after_four) = rounds_from_bucket(bank.four, 1, random)
+      let #(five, after_five) = rounds_from_bucket(bank.five, 4, after_four)
+      let #(six, after_six) = rounds_from_bucket(bank.six, 7, after_five)
+      let #(seven, after_seven) = rounds_from_bucket(bank.seven, 10, after_six)
+      let #(eight, after_eight) = rounds_from_bucket(bank.eight, 13, after_seven)
+      let #(nine, _) = rounds_from_bucket(bank.nine, 16, after_eight)
+
+      Ok(list.append(four, list.append(five, list.append(six, list.append(seven, list.append(eight, nine))))))
+    }
+  }
+}
+
+pub fn round_at(rounds: List(Round), index: Int) -> Option(Round) {
+  case rounds {
+    [] -> None
+    [round, ..rest] ->
+      case index == 0 {
+        True -> Some(round)
+        False -> round_at(rest, index - 1)
+      }
+  }
+}
+
+pub fn tile_count(round: Round) -> Int {
+  list.length(round.tiles)
+}
+
+pub fn columns(round: Round) -> Int {
+  case string.length(round.target) {
+    4 -> 2
+    5 -> 3
+    6 -> 3
+    _ -> 4
+  }
+}
+
+pub fn selected_answer(round: Round, selected_ids: List(Int)) -> String {
+  selected_letters(round.tiles, selected_ids)
+  |> string.concat
+}
+
+pub fn first_matching_unused_tile(
+  round: Round,
+  selected_ids: List(Int),
+  key: String,
+) -> Option(Int) {
+  find_matching_tile(round.tiles, selected_ids, string.uppercase(key))
+}
+
+fn empty_word_bank() -> WordBank {
+  WordBank(four: [], five: [], six: [], seven: [], eight: [], nine: [])
+}
+
+fn add_line(bank: WordBank, line: String) -> WordBank {
+  let word = line |> string.trim |> string.lowercase
+
+  case string.is_empty(word) || string.starts_with(word, "#") {
+    True -> bank
+    False -> add_word(bank, word)
+  }
+}
+
+fn add_word(bank: WordBank, word: String) -> WordBank {
+  case string.length(word) {
+    4 -> WordBank(..bank, four: list.append(bank.four, [word]))
+    5 -> WordBank(..bank, five: list.append(bank.five, [word]))
+    6 -> WordBank(..bank, six: list.append(bank.six, [word]))
+    7 -> WordBank(..bank, seven: list.append(bank.seven, [word]))
+    8 -> WordBank(..bank, eight: list.append(bank.eight, [word]))
+    9 -> WordBank(..bank, nine: list.append(bank.nine, [word]))
+    _ -> bank
+  }
+}
+
+fn has_minimum_words(bank: WordBank) -> Bool {
+  list.length(bank.four) >= rounds_per_length
+    && list.length(bank.five) >= rounds_per_length
+    && list.length(bank.six) >= rounds_per_length
+    && list.length(bank.seven) >= rounds_per_length
+    && list.length(bank.eight) >= rounds_per_length
+    && list.length(bank.nine) >= rounds_per_length
+}
+
+fn rounds_from_bucket(
+  words: List(String),
+  first_number: Int,
+  random: Random,
+) -> #(List(Round), Random) {
+  pick_rounds(words, first_number, rounds_per_length, [], random, [])
+}
+
+fn pick_rounds(
+  words: List(String),
+  number: Int,
+  remaining: Int,
+  picked_indexes: List(Int),
+  random: Random,
+  rounds: List(Round),
+) -> #(List(Round), Random) {
+  case remaining == 0 {
+    True -> #(list.reverse(rounds), random)
+    False -> {
+      let #(value, next_random) = next(random)
+      let index = value % list.length(words)
+
+      case list.contains(picked_indexes, index) {
+        True ->
+          pick_rounds(
+            words,
+            number,
+            remaining,
+            picked_indexes,
+            next_random,
+            rounds,
+          )
+        False -> {
+          let assert Some(word) = word_at(words, index)
+          let #(round, after_round) = make_round(number, word, next_random)
+          pick_rounds(
+            words,
+            number + 1,
+            remaining - 1,
+            [index, ..picked_indexes],
+            after_round,
+            [round, ..rounds],
+          )
+        }
+      }
+    }
+  }
+}
+
+fn make_round(number: Int, target: String, random: Random) -> #(Round, Random) {
+  let letters = string.to_graphemes(target)
+  let #(shuffled, after_shuffle) = shuffle_until_changed(letters, random, 0)
+
+  #(
+    Round(number:, target:, tiles: tiles_from_letters(shuffled, 0)),
+    after_shuffle,
+  )
+}
+
+fn shuffle_until_changed(
+  letters: List(String),
+  random: Random,
+  attempts: Int,
+) -> #(List(String), Random) {
+  let #(candidate, after_shuffle) = shuffle(letters, random)
+
+  case candidate == letters && attempts < 3 {
+    True -> shuffle_until_changed(letters, after_shuffle, attempts + 1)
+    False -> #(candidate, after_shuffle)
+  }
+}
+
+fn shuffle(letters: List(String), random: Random) -> #(List(String), Random) {
+  case letters {
+    [] -> #([], random)
+    _ -> {
+      let #(value, next_random) = next(random)
+      let index = value % list.length(letters)
+      let #(letter, remaining) = take_at(letters, index)
+      let #(tail, after_tail) = shuffle(remaining, next_random)
+      #([letter, ..tail], after_tail)
+    }
+  }
+}
+
+fn take_at(letters: List(String), index: Int) -> #(String, List(String)) {
+  case letters {
+    [] -> #("", [])
+    [letter, ..rest] ->
+      case index == 0 {
+        True -> #(letter, rest)
+        False -> {
+          let #(chosen, remaining) = take_at(rest, index - 1)
+          #(chosen, [letter, ..remaining])
+        }
+      }
+  }
+}
+
+fn tiles_from_letters(letters: List(String), id: Int) -> List(Tile) {
+  case letters {
+    [] -> []
+    [letter, ..rest] -> [Tile(id:, letter:), ..tiles_from_letters(rest, id + 1)]
+  }
+}
+
+fn selected_letters(tiles: List(Tile), selected_ids: List(Int)) -> List(String) {
+  case selected_ids {
+    [] -> []
+    [id, ..rest] -> [letter_for_id(tiles, id), ..selected_letters(tiles, rest)]
+  }
+}
+
+fn letter_for_id(tiles: List(Tile), id: Int) -> String {
+  case tiles {
+    [] -> ""
+    [tile, ..rest] ->
+      case tile.id == id {
+        True -> tile.letter
+        False -> letter_for_id(rest, id)
+      }
+  }
+}
+
+fn find_matching_tile(
+  tiles: List(Tile),
+  selected_ids: List(Int),
+  key: String,
+) -> Option(Int) {
+  case tiles {
+    [] -> None
+    [tile, ..rest] ->
+      case string.uppercase(tile.letter) == key && !list.contains(selected_ids, tile.id) {
+        True -> Some(tile.id)
+        False -> find_matching_tile(rest, selected_ids, key)
+      }
+  }
+}
+
+fn word_at(words: List(String), index: Int) -> Option(String) {
+  case words {
+    [] -> None
+    [word, ..rest] ->
+      case index == 0 {
+        True -> Some(word)
+        False -> word_at(rest, index - 1)
+      }
+  }
+}
+
+fn next(random: Random) -> #(Int, Random) {
+  let Random(seed) = random
+  let candidate = seed * random_multiplier % random_modulus
+  let value = case candidate == 0 {
+    True -> 1
+    False -> candidate
+  }
+  #(value, Random(value))
+}
+
+fn seed_from_key(key: String) -> Int {
+  key
+  |> string.to_utf_codepoints
+  |> list.map(string.utf_codepoint_to_int)
+  |> hash_codepoints(17)
+}
+
+fn hash_codepoints(codepoints: List(Int), acc: Int) -> Int {
+  case codepoints {
+    [] -> case acc == 0 {
+      True -> 1
+      False -> acc
+    }
+    [value, ..rest] -> {
+      let product = acc * 31
+      let combined = product + value
+      hash_codepoints(rest, combined % random_modulus)
+    }
+  }
+}
+
+fn is_on_or_after(left: String, right: String) -> Bool {
+  case string.compare(left, right) {
+    Lt -> False
+    _ -> True
+  }
+}
+
+fn is_on_or_before(left: String, right: String) -> Bool {
+  case string.compare(left, right) {
+    Gt -> False
+    _ -> True
+  }
+}
