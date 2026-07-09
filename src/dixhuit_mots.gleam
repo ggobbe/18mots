@@ -464,7 +464,11 @@ fn handle_tick(model: Model, token: Int) -> #(Model, Effect(Message)) {
           let next = Model(..model, seconds_left: model.seconds_left - 1)
           #(
             next,
-            effect.batch([schedule_tick(token), save_active_attempt(next)]),
+            effect.batch([
+              schedule_tick(token),
+              save_active_attempt(next),
+              blur_active_element(),
+            ]),
           )
         }
       }
@@ -774,6 +778,7 @@ fn view_tile_grid(
           attribute.class("letter-tile"),
           attribute.classes([#("letter-tile--selected", selected)]),
           attribute.type_("button"),
+          attribute.tabindex(-1),
           attribute.aria_pressed(case selected {
             True -> "true"
             False -> "false"
@@ -1160,6 +1165,11 @@ fn clear_active_attempt() -> Effect(message) {
   do_clear_active_attempt()
 }
 
+fn blur_active_element() -> Effect(message) {
+  use _ <- effect.from
+  do_blur_active_element()
+}
+
 fn resume_active_attempt() -> Effect(Message) {
   use dispatch <- effect.from
   dispatch(TryResumeActiveAttempt)
@@ -1219,6 +1229,11 @@ fn do_save_active_attempt(_serialized: String) -> Nil {
 
 @external(javascript, "./dixhuit_mots.ffi.mjs", "clear_active_attempt")
 fn do_clear_active_attempt() -> Nil {
+  Nil
+}
+
+@external(javascript, "./dixhuit_mots.ffi.mjs", "blur_active_element")
+fn do_blur_active_element() -> Nil {
   Nil
 }
 

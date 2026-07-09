@@ -67,6 +67,14 @@ export function clear_active_attempt() {
   }
 }
 
+export function blur_active_element() {
+  window.requestAnimationFrame(() => {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  });
+}
+
 export function set_timeout(delay, callback) {
   window.setTimeout(callback, delay);
 }
