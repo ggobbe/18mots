@@ -1,6 +1,6 @@
 import dixhuit_mots/puzzle
-import gleeunit/should
 import gleam/list
+import gleeunit/should
 
 pub fn puzzle_test() {
   let assert Ok(bank) = puzzle.parse_word_bank(test_word_bank())
@@ -9,7 +9,10 @@ pub fn puzzle_test() {
 
   should.equal(first, second)
   should.equal(18, list.length(first))
-  should.equal([4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9], round_lengths(first))
+  should.equal(
+    [4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9],
+    round_lengths(first),
+  )
 }
 
 pub fn available_date_test() {

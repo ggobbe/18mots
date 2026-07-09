@@ -4,10 +4,13 @@ import gleam/order.{Gt, Lt}
 import gleam/string
 
 pub const release_date = "2026-07-09"
+
 pub const word_bank_version = "v1"
+
 pub const rounds_per_length = 3
 
 const random_modulus = 2_147_483_647
+
 const random_multiplier = 48_271
 
 pub type WordBank {
@@ -41,29 +44,38 @@ pub fn parse_word_bank(contents: String) -> Result(WordBank, String) {
 
   case has_minimum_words(bank) {
     True -> Ok(bank)
-    False -> Error("La liste de mots ne contient pas assez de mots par longueur.")
+    False ->
+      Error("La liste de mots ne contient pas assez de mots par longueur.")
   }
 }
 
 pub fn is_available_date(date: String, today: String) -> Bool {
   string.length(date) == 10
-    && is_on_or_after(date, release_date)
-    && is_on_or_before(date, today)
+  && is_on_or_after(date, release_date)
+  && is_on_or_before(date, today)
 }
 
 pub fn generate(bank: WordBank, date: String) -> Result(List(Round), String) {
   case is_available_date(date, "9999-12-31") {
     False -> Error("Cette date ne fait pas partie des archives disponibles.")
     True -> {
-      let random = Random(seed_from_key("18-mots|" <> word_bank_version <> "|" <> date))
+      let random =
+        Random(seed_from_key("18-mots|" <> word_bank_version <> "|" <> date))
       let #(four, after_four) = rounds_from_bucket(bank.four, 1, random)
       let #(five, after_five) = rounds_from_bucket(bank.five, 4, after_four)
       let #(six, after_six) = rounds_from_bucket(bank.six, 7, after_five)
       let #(seven, after_seven) = rounds_from_bucket(bank.seven, 10, after_six)
-      let #(eight, after_eight) = rounds_from_bucket(bank.eight, 13, after_seven)
+      let #(eight, after_eight) =
+        rounds_from_bucket(bank.eight, 13, after_seven)
       let #(nine, _) = rounds_from_bucket(bank.nine, 16, after_eight)
 
-      Ok(list.append(four, list.append(five, list.append(six, list.append(seven, list.append(eight, nine))))))
+      Ok(list.append(
+        four,
+        list.append(
+          five,
+          list.append(six, list.append(seven, list.append(eight, nine))),
+        ),
+      ))
     }
   }
 }
@@ -132,11 +144,11 @@ fn add_word(bank: WordBank, word: String) -> WordBank {
 
 fn has_minimum_words(bank: WordBank) -> Bool {
   list.length(bank.four) >= rounds_per_length
-    && list.length(bank.five) >= rounds_per_length
-    && list.length(bank.six) >= rounds_per_length
-    && list.length(bank.seven) >= rounds_per_length
-    && list.length(bank.eight) >= rounds_per_length
-    && list.length(bank.nine) >= rounds_per_length
+  && list.length(bank.five) >= rounds_per_length
+  && list.length(bank.six) >= rounds_per_length
+  && list.length(bank.seven) >= rounds_per_length
+  && list.length(bank.eight) >= rounds_per_length
+  && list.length(bank.nine) >= rounds_per_length
 }
 
 fn rounds_from_bucket(
@@ -245,7 +257,10 @@ fn tiles_from_letters(letters: List(String), id: Int) -> List(Tile) {
   }
 }
 
-fn selected_letters(tiles: List(Tile), selected_ids: List(Int)) -> List(String) {
+fn selected_letters(
+  tiles: List(Tile),
+  selected_ids: List(Int),
+) -> List(String) {
   case selected_ids {
     [] -> []
     [id, ..rest] -> [letter_for_id(tiles, id), ..selected_letters(tiles, rest)]
@@ -271,7 +286,10 @@ fn find_matching_tile(
   case tiles {
     [] -> None
     [tile, ..rest] ->
-      case string.uppercase(tile.letter) == key && !list.contains(selected_ids, tile.id) {
+      case
+        string.uppercase(tile.letter) == key
+        && !list.contains(selected_ids, tile.id)
+      {
         True -> Some(tile.id)
         False -> find_matching_tile(rest, selected_ids, key)
       }
@@ -308,10 +326,11 @@ fn seed_from_key(key: String) -> Int {
 
 fn hash_codepoints(codepoints: List(Int), acc: Int) -> Int {
   case codepoints {
-    [] -> case acc == 0 {
-      True -> 1
-      False -> acc
-    }
+    [] ->
+      case acc == 0 {
+        True -> 1
+        False -> acc
+      }
     [value, ..rest] -> {
       let product = acc * 31
       let combined = product + value

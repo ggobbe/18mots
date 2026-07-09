@@ -1,0 +1,45 @@
+import { Error as GleamError, Ok } from "./gleam.mjs";
+
+const resultsKey = "18mots:results:v1";
+const emptyResults = JSON.stringify({ schema_version: 1, results: [] });
+
+export function today_in_paris() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Paris",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const part = (type) => parts.find((item) => item.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+export function load_word_bank(callback) {
+  fetch("word-bank-v1.txt", { cache: "no-cache" })
+    .then((response) => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.text();
+    })
+    .then((text) => callback(new Ok(text)))
+    .catch((error) => callback(new GleamError(String(error?.message ?? error))));
+}
+
+export function load_results(callback) {
+  try {
+    callback(new Ok(window.localStorage.getItem(resultsKey) ?? emptyResults));
+  } catch (error) {
+    callback(new GleamError(String(error?.message ?? error)));
+  }
+}
+
+export function save_results(serialized) {
+  try {
+    window.localStorage.setItem(resultsKey, serialized);
+  } catch {
+    // Local persistence is optional; a storage failure must not stop play.
+  }
+}
+
+export function set_timeout(delay, callback) {
+  window.setTimeout(callback, delay);
+}
