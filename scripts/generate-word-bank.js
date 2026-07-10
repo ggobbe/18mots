@@ -4,7 +4,7 @@ const PLAYABLE_SOURCE = "https://www.top10000words.com/french/top-10000-french-w
 const AMBIGUITY_SOURCE =
   "https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/fr/fr_50k.txt";
 const SOURCE_LIMIT = 3500;
-const OUTPUT = "assets/word-bank-v1.txt";
+const OUTPUT = "assets/word-bank-v2.txt";
 
 const denyList = new Set(
   `that with from this have will your been were they their there which would about
@@ -23,11 +23,12 @@ québec canada seine vienne orient york cipe etle ibid`
     .filter(Boolean),
 );
 
+const normalizeWord = (word) => word.toLowerCase().replaceAll("œ", "oe");
+
 const plain = (word) =>
-  word
+  normalizeWord(word)
     .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase();
+    .replace(/\p{M}/gu, "");
 
 const signature = (word) => [...plain(word)].sort().join("");
 
@@ -60,7 +61,7 @@ function ambiguitySignatures(words) {
   const signatures = new Map();
 
   for (const raw of words) {
-    const word = raw.toLowerCase();
+    const word = normalizeWord(raw);
     if (!isCandidate(word)) continue;
 
     const key = signature(word);
@@ -77,7 +78,7 @@ function buildBank(playableWords, conflictSignatures) {
   const bank = [];
 
   for (const raw of playableWords.slice(0, SOURCE_LIMIT)) {
-    const word = raw.toLowerCase();
+    const word = normalizeWord(raw);
     if (!isCandidate(word)) continue;
 
     const key = signature(word);
@@ -93,13 +94,13 @@ function buildBank(playableWords, conflictSignatures) {
 
 function writeBank(words) {
   const header = [
-    "# 18 Mots word bank v1",
+    "# 18 Mots word bank v2",
     `# source: ${PLAYABLE_SOURCE}`,
     "# source_note: Google Books frequency list published by Top10000Words.com; no explicit licence found.",
     `# source_limit: first ${SOURCE_LIMIT} ranked entries`,
     "# ambiguity_dictionary: full Top10000Words French list plus OpenSubtitles 2018 French 50k list",
-    "# generated_at: 2026-07-09T00:00:00.000Z",
-    "# selection: ranked French frequency list; lowercase 4-9 alphabetic words; curated deny-list and all known shared accent-insensitive anagram signatures excluded.",
+    "# generated_at: 2026-07-10T00:00:00.000Z",
+    "# selection: ranked French frequency list; lowercase 4-9 alphabetic words with œ expanded to oe; curated deny-list and all known shared accent-insensitive anagram signatures excluded.",
     "# format: one lowercase French word per line after this header.",
     "",
   ];

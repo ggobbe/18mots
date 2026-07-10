@@ -5,7 +5,7 @@ import gleam/string
 
 pub const release_date = "2026-07-01"
 
-pub const word_bank_version = "v1"
+pub const word_bank_version = "v2"
 
 const four_letter_rounds = 2
 
