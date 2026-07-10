@@ -1,6 +1,8 @@
 import dixhuit_mots/archive
 import dixhuit_mots/puzzle
-import gleam/dynamic/decode
+import dixhuit_mots/storage.{
+  type ActiveAttempt, type StoredResult, ActiveAttempt, StoredResult,
+}
 import gleam/int
 import gleam/json
 import gleam/list
@@ -27,19 +29,6 @@ type Screen {
   Results
   Archive
   LoadError
-}
-
-type StoredResult {
-  StoredResult(
-    date: String,
-    score: Int,
-    status: String,
-    failed_target: Option(String),
-  )
-}
-
-type ActiveAttempt {
-  ActiveAttempt(date: String, round_index: Int, seconds_left: Int)
 }
 
 type AnswerFeedback {
@@ -157,14 +146,14 @@ fn update(model: Model, message: Message) -> #(Model, Effect(Message)) {
     )
 
     StorageLoaded(Ok(serialized)) ->
-      case json.parse(serialized, stored_results_decoder()) {
+      case json.parse(serialized, storage.results_decoder()) {
         Ok(results) -> #(Model(..model, results:), effect.none())
         Error(_) -> #(model, effect.none())
       }
 
     StorageLoaded(Error(_)) -> #(model, effect.none())
     ActiveAttemptLoaded(Ok(serialized)) ->
-      case json.parse(serialized, active_attempt_decoder()) {
+      case json.parse(serialized, storage.active_attempt_decoder()) {
         Ok(attempt) -> #(
           Model(..model, active_attempt: Some(attempt)),
           effect.batch([resume_active_attempt()]),
@@ -992,63 +981,6 @@ fn result_copy(result: StoredResult) -> String {
   }
 }
 
-fn stored_results_decoder() -> decode.Decoder(List(StoredResult)) {
-  use results <- decode.field("results", decode.list(stored_result_decoder()))
-  decode.success(results)
-}
-
-fn stored_result_decoder() -> decode.Decoder(StoredResult) {
-  use date <- decode.field("date", decode.string)
-  use score <- decode.field("score", decode.int)
-  use status <- decode.field("status", decode.string)
-  use failed_target <- decode.optional_field(
-    "failed_target",
-    None,
-    decode.optional(decode.string),
-  )
-  decode.success(StoredResult(date:, score:, status:, failed_target:))
-}
-
-fn active_attempt_decoder() -> decode.Decoder(ActiveAttempt) {
-  use date <- decode.field("date", decode.string)
-  use round_index <- decode.field("round_index", decode.int)
-  use seconds_left <- decode.field("seconds_left", decode.int)
-  decode.success(ActiveAttempt(date:, round_index:, seconds_left:))
-}
-
-fn encode_results(results: List(StoredResult)) -> String {
-  json.object([
-    #("schema_version", json.int(1)),
-    #("results", json.array(results, encode_result)),
-  ])
-  |> json.to_string
-}
-
-fn encode_result(result: StoredResult) -> json.Json {
-  json.object([
-    #("date", json.string(result.date)),
-    #("score", json.int(result.score)),
-    #("status", json.string(result.status)),
-    #("failed_target", encode_optional_string(result.failed_target)),
-  ])
-}
-
-fn encode_active_attempt(attempt: ActiveAttempt) -> String {
-  json.object([
-    #("date", json.string(attempt.date)),
-    #("round_index", json.int(attempt.round_index)),
-    #("seconds_left", json.int(attempt.seconds_left)),
-  ])
-  |> json.to_string
-}
-
-fn encode_optional_string(value: Option(String)) -> json.Json {
-  case value {
-    None -> json.null()
-    Some(string) -> json.string(string)
-  }
-}
-
 fn load_word_bank() -> Effect(Message) {
   use dispatch <- effect.from
   do_load_word_bank(fn(result) { dispatch(WordBankLoaded(result)) })
@@ -1066,7 +998,7 @@ fn load_active_attempt() -> Effect(Message) {
 
 fn save_results(results: List(StoredResult)) -> Effect(message) {
   use _ <- effect.from
-  do_save_results(encode_results(results))
+  do_save_results(storage.encode_results(results))
 }
 
 fn save_active_attempt(model: Model) -> Effect(message) {
@@ -1075,7 +1007,7 @@ fn save_active_attempt(model: Model) -> Effect(message) {
   case model.screen == Playing {
     True ->
       do_save_active_attempt(
-        encode_active_attempt(ActiveAttempt(
+        storage.encode_active_attempt(ActiveAttempt(
           date: model.date,
           round_index: model.round_index,
           seconds_left: model.seconds_left,
