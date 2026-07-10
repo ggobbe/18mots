@@ -1,4 +1,5 @@
 import dixhuit_mots/archive
+import dixhuit_mots/browser
 import dixhuit_mots/puzzle
 import dixhuit_mots/storage.{
   type ActiveAttempt, type StoredResult, ActiveAttempt, StoredResult,
@@ -80,7 +81,7 @@ type Message {
 }
 
 pub fn main() {
-  let today = today_in_paris()
+  let today = browser.today_in_paris()
   let app = lustre.application(init, update, view)
   let assert Ok(_) = lustre.start(app, "#app", initial_model(today))
 
@@ -983,22 +984,24 @@ fn result_copy(result: StoredResult) -> String {
 
 fn load_word_bank() -> Effect(Message) {
   use dispatch <- effect.from
-  do_load_word_bank(fn(result) { dispatch(WordBankLoaded(result)) })
+  browser.load_word_bank(fn(result) { dispatch(WordBankLoaded(result)) })
 }
 
 fn load_results() -> Effect(Message) {
   use dispatch <- effect.from
-  do_load_results(fn(result) { dispatch(StorageLoaded(result)) })
+  browser.load_results(fn(result) { dispatch(StorageLoaded(result)) })
 }
 
 fn load_active_attempt() -> Effect(Message) {
   use dispatch <- effect.from
-  do_load_active_attempt(fn(result) { dispatch(ActiveAttemptLoaded(result)) })
+  browser.load_active_attempt(fn(result) {
+    dispatch(ActiveAttemptLoaded(result))
+  })
 }
 
 fn save_results(results: List(StoredResult)) -> Effect(message) {
   use _ <- effect.from
-  do_save_results(storage.encode_results(results))
+  browser.save_results(storage.encode_results(results))
 }
 
 fn save_active_attempt(model: Model) -> Effect(message) {
@@ -1006,7 +1009,7 @@ fn save_active_attempt(model: Model) -> Effect(message) {
 
   case model.screen == Playing {
     True ->
-      do_save_active_attempt(
+      browser.save_active_attempt(
         storage.encode_active_attempt(ActiveAttempt(
           date: model.date,
           round_index: model.round_index,
@@ -1019,12 +1022,12 @@ fn save_active_attempt(model: Model) -> Effect(message) {
 
 fn clear_active_attempt() -> Effect(message) {
   use _ <- effect.from
-  do_clear_active_attempt()
+  browser.clear_active_attempt()
 }
 
 fn blur_active_element() -> Effect(message) {
   use _ <- effect.from
-  do_blur_active_element()
+  browser.blur_active_element()
 }
 
 fn resume_active_attempt() -> Effect(Message) {
@@ -1034,77 +1037,22 @@ fn resume_active_attempt() -> Effect(Message) {
 
 fn schedule_tick(token: Int) -> Effect(Message) {
   use dispatch <- effect.from
-  do_set_timeout(1000, fn() { dispatch(TimerTicked(token)) })
+  browser.set_timeout(1000, fn() { dispatch(TimerTicked(token)) })
 }
 
 fn schedule_answer_feedback_end(token: Int, delay: Int) -> Effect(Message) {
   use dispatch <- effect.from
-  do_set_timeout(delay, fn() { dispatch(AnswerFeedbackEnded(token)) })
+  browser.set_timeout(delay, fn() { dispatch(AnswerFeedbackEnded(token)) })
 }
 
 fn listen_for_keys() -> Effect(Message) {
   use dispatch <- effect.from
-  do_listen_for_keys(fn(key) { dispatch(UserPressedKey(key)) })
+  browser.listen_for_keys(fn(key) { dispatch(UserPressedKey(key)) })
 }
 
 fn listen_for_next_countdown() -> Effect(Message) {
   use dispatch <- effect.from
-  do_listen_for_next_countdown(fn(countdown) {
+  browser.listen_for_next_countdown(fn(countdown) {
     dispatch(NextCountdownTicked(countdown))
   })
-}
-
-@external(javascript, "./dixhuit_mots.ffi.mjs", "today_in_paris")
-fn today_in_paris() -> String {
-  puzzle.release_date
-}
-
-@external(javascript, "./dixhuit_mots.ffi.mjs", "load_word_bank")
-fn do_load_word_bank(_callback: fn(Result(String, String)) -> Nil) -> Nil {
-  Nil
-}
-
-@external(javascript, "./dixhuit_mots.ffi.mjs", "load_results")
-fn do_load_results(_callback: fn(Result(String, String)) -> Nil) -> Nil {
-  Nil
-}
-
-@external(javascript, "./dixhuit_mots.ffi.mjs", "load_active_attempt")
-fn do_load_active_attempt(_callback: fn(Result(String, String)) -> Nil) -> Nil {
-  Nil
-}
-
-@external(javascript, "./dixhuit_mots.ffi.mjs", "save_results")
-fn do_save_results(_serialized: String) -> Nil {
-  Nil
-}
-
-@external(javascript, "./dixhuit_mots.ffi.mjs", "save_active_attempt")
-fn do_save_active_attempt(_serialized: String) -> Nil {
-  Nil
-}
-
-@external(javascript, "./dixhuit_mots.ffi.mjs", "clear_active_attempt")
-fn do_clear_active_attempt() -> Nil {
-  Nil
-}
-
-@external(javascript, "./dixhuit_mots.ffi.mjs", "blur_active_element")
-fn do_blur_active_element() -> Nil {
-  Nil
-}
-
-@external(javascript, "./dixhuit_mots.ffi.mjs", "set_timeout")
-fn do_set_timeout(_delay: Int, _callback: fn() -> Nil) -> Nil {
-  Nil
-}
-
-@external(javascript, "./dixhuit_mots.ffi.mjs", "listen_for_keys")
-fn do_listen_for_keys(_callback: fn(String) -> Nil) -> Nil {
-  Nil
-}
-
-@external(javascript, "./dixhuit_mots.ffi.mjs", "listen_for_next_countdown")
-fn do_listen_for_next_countdown(_callback: fn(String) -> Nil) -> Nil {
-  Nil
 }
