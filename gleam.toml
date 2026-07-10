@@ -17,7 +17,12 @@ lustre_dev_tools = ">= 2.0.0 and < 3.0.0"
 [tools.lustre.html]
 title = "18 Mots"
 lang = "fr"
-links = [{ rel = "icon", type = "image/svg+xml", href = "favicon.svg", sizes = "any" }]
+meta = [{ name = "theme-color", content = "#e9bd4c" }]
+links = [
+  { rel = "icon", type = "image/svg+xml", href = "favicon.svg", sizes = "any" },
+  { rel = "apple-touch-icon", href = "apple-touch-icon.png", sizes = "180x180" },
+  { rel = "manifest", href = "manifest.webmanifest" },
+]
 stylesheets = [{ href = "style.css" }]
 
 [tools.lustre.build]
