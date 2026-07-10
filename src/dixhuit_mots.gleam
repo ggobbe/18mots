@@ -5,10 +5,9 @@ import dixhuit_mots/storage.{
   type ActiveAttempt, type StoredResult, ActiveAttempt, StoredResult,
 }
 import gleam/int
-import gleam/json
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import gleam/order.{type Order, Gt, Lt}
+import gleam/order
 import gleam/string
 import lustre
 import lustre/attribute
@@ -43,7 +42,6 @@ type Model {
     screen: Screen,
     today: String,
     date: String,
-    archive_date: String,
     word_bank: Option(puzzle.WordBank),
     rounds: List(puzzle.Round),
     round_index: Int,
@@ -61,15 +59,13 @@ type Model {
 }
 
 type Message {
-  WordBankLoaded(Result(String, String))
-  StorageLoaded(Result(String, String))
-  ActiveAttemptLoaded(Result(String, String))
+  WordBankLoaded(Result(puzzle.WordBank, String))
+  StorageLoaded(Result(List(StoredResult), Nil))
+  ActiveAttemptLoaded(Result(ActiveAttempt, Nil))
   TryResumeActiveAttempt
   UserStartedToday
   UserOpenedArchive
   UserOpenedWelcome
-  UserChangedArchiveDate(String)
-  UserStartedArchive
   UserSelectedArchiveDate(String)
   UserSelectedTile(Int)
   UserClearedSelection
@@ -93,7 +89,6 @@ fn initial_model(today: String) -> Model {
     screen: Loading,
     today:,
     date: today,
-    archive_date: today,
     word_bank: None,
     rounds: [],
     round_index: 0,
@@ -125,17 +120,10 @@ fn init(model: Model) -> #(Model, Effect(Message)) {
 
 fn update(model: Model, message: Message) -> #(Model, Effect(Message)) {
   case message {
-    WordBankLoaded(Ok(contents)) ->
-      case puzzle.parse_word_bank(contents) {
-        Ok(bank) -> #(
-          Model(..model, screen: Welcome, word_bank: Some(bank)),
-          effect.batch([resume_active_attempt()]),
-        )
-        Error(reason) -> #(
-          Model(..model, screen: LoadError, load_error: reason),
-          effect.none(),
-        )
-      }
+    WordBankLoaded(Ok(bank)) -> #(
+      Model(..model, screen: Welcome, word_bank: Some(bank)),
+      resume_active_attempt(),
+    )
 
     WordBankLoaded(Error(reason)) -> #(
       Model(
@@ -146,21 +134,12 @@ fn update(model: Model, message: Message) -> #(Model, Effect(Message)) {
       effect.none(),
     )
 
-    StorageLoaded(Ok(serialized)) ->
-      case json.parse(serialized, storage.results_decoder()) {
-        Ok(results) -> #(Model(..model, results:), effect.none())
-        Error(_) -> #(model, effect.none())
-      }
-
+    StorageLoaded(Ok(results)) -> #(Model(..model, results:), effect.none())
     StorageLoaded(Error(_)) -> #(model, effect.none())
-    ActiveAttemptLoaded(Ok(serialized)) ->
-      case json.parse(serialized, storage.active_attempt_decoder()) {
-        Ok(attempt) -> #(
-          Model(..model, active_attempt: Some(attempt)),
-          effect.batch([resume_active_attempt()]),
-        )
-        Error(_) -> #(model, effect.none())
-      }
+    ActiveAttemptLoaded(Ok(attempt)) -> #(
+      Model(..model, active_attempt: Some(attempt)),
+      resume_active_attempt(),
+    )
     ActiveAttemptLoaded(Error(_)) -> #(model, effect.none())
     TryResumeActiveAttempt -> try_resume_active_attempt(model)
     UserStartedToday -> start_game(model, model.today)
@@ -172,13 +151,7 @@ fn update(model: Model, message: Message) -> #(Model, Effect(Message)) {
       Model(..model, screen: Welcome, feedback: ""),
       effect.none(),
     )
-    UserChangedArchiveDate(date) -> #(
-      Model(..model, archive_date: date, feedback: ""),
-      effect.none(),
-    )
-    UserStartedArchive -> start_game(model, model.archive_date)
-    UserSelectedArchiveDate(date) ->
-      start_game(Model(..model, archive_date: date), date)
+    UserSelectedArchiveDate(date) -> start_game(model, date)
     UserSelectedTile(id) -> select_tile(model, id)
     UserClearedSelection -> clear_selection(model)
     UserPressedKey(key) -> handle_key(model, key)
@@ -268,15 +241,11 @@ fn start_game(model: Model, date: String) -> #(Model, Effect(Message)) {
 fn resume_attempt(model: Model, date: String) -> ActiveAttempt {
   case model.active_attempt {
     Some(attempt) if attempt.date == date ->
-      ActiveAttempt(..attempt, seconds_left: max(0, attempt.seconds_left - 1))
+      ActiveAttempt(
+        ..attempt,
+        seconds_left: int.max(0, attempt.seconds_left - 1),
+      )
     _ -> ActiveAttempt(date:, round_index: 0, seconds_left: initial_seconds)
-  }
-}
-
-fn max(left: Int, right: Int) -> Int {
-  case left > right {
-    True -> left
-    False -> right
   }
 }
 
@@ -401,7 +370,6 @@ fn finish_answer_feedback(
           finish_game(
             Model(..model, answer_feedback: NoAnswerFeedback),
             18,
-            "terminé",
             None,
           )
         False -> {
@@ -440,13 +408,7 @@ fn handle_tick(model: Model, token: Int) -> #(Model, Effect(Message)) {
     False -> #(model, effect.none())
     True ->
       case model.seconds_left <= 1 {
-        True ->
-          finish_game(
-            model,
-            model.round_index,
-            "temps écoulé",
-            failed_target(model),
-          )
+        True -> finish_game(model, model.round_index, failed_target(model))
         False -> {
           let next = Model(..model, seconds_left: model.seconds_left - 1)
           #(
@@ -465,10 +427,9 @@ fn handle_tick(model: Model, token: Int) -> #(Model, Effect(Message)) {
 fn finish_game(
   model: Model,
   score: Int,
-  status: String,
   failed_target: Option(String),
 ) -> #(Model, Effect(Message)) {
-  let result = StoredResult(date: model.date, score:, status:, failed_target:)
+  let result = StoredResult(date: model.date, score:, failed_target:)
   let results = upsert_result(model.results, result)
   let next =
     Model(
@@ -871,34 +832,14 @@ fn older_played_dates(
   results: List(StoredResult),
   recent_dates: List(String),
 ) -> List(String) {
-  old_result_dates(results, recent_dates)
-  |> list.sort(descending_date)
-}
-
-fn old_result_dates(
-  results: List(StoredResult),
-  recent_dates: List(String),
-) -> List(String) {
-  case results {
-    [] -> []
-    [result, ..rest] ->
-      case list.contains(recent_dates, result.date) {
-        True -> old_result_dates(rest, recent_dates)
-        False -> [result.date, ..old_result_dates(rest, recent_dates)]
-      }
-  }
-}
-
-fn descending_date(left: String, right: String) -> Order {
-  case string.compare(left, right) {
-    Lt -> Gt
-    Gt -> Lt
-    order -> order
-  }
+  results
+  |> list.filter(fn(result) { !list.contains(recent_dates, result.date) })
+  |> list.map(fn(result) { result.date })
+  |> list.sort(order.reverse(string.compare))
 }
 
 fn archive_row(date: String, result: Option(StoredResult)) -> Element(Message) {
-  let played = is_some(result)
+  let played = option.is_some(result)
 
   html.button(
     [
@@ -932,13 +873,6 @@ fn archive_row_label(result: Option(StoredResult)) -> String {
   }
 }
 
-fn is_some(option: Option(a)) -> Bool {
-  case option {
-    Some(_) -> True
-    None -> False
-  }
-}
-
 fn view_load_error(model: Model) -> Element(Message) {
   html.section([attribute.class("centered-screen")], [
     html.p([attribute.class("eyebrow")], [html.text("Chargement")]),
@@ -966,14 +900,14 @@ fn view_stats(results: List(StoredResult)) -> Element(Message) {
 }
 
 fn result_heading(result: StoredResult) -> String {
-  case result.status == "terminé" {
+  case result.score == 18 {
     True -> "Défi terminé."
     False -> "Temps écoulé."
   }
 }
 
 fn result_copy(result: StoredResult) -> String {
-  case result.status == "terminé" {
+  case result.score == 18 {
     True -> "Vous avez survécu aux dix-huit mots."
     False ->
       "Vous avez résolu "
@@ -984,18 +918,37 @@ fn result_copy(result: StoredResult) -> String {
 
 fn load_word_bank() -> Effect(Message) {
   use dispatch <- effect.from
-  browser.load_word_bank(fn(result) { dispatch(WordBankLoaded(result)) })
+  browser.load_word_bank(fn(result) {
+    dispatch(
+      WordBankLoaded(case result {
+        Ok(contents) -> puzzle.parse_word_bank(contents)
+        Error(reason) -> Error(reason)
+      }),
+    )
+  })
 }
 
 fn load_results() -> Effect(Message) {
   use dispatch <- effect.from
-  browser.load_results(fn(result) { dispatch(StorageLoaded(result)) })
+  browser.load_results(fn(result) {
+    dispatch(
+      StorageLoaded(case result {
+        Ok(serialized) -> storage.decode_results(serialized)
+        Error(_) -> Error(Nil)
+      }),
+    )
+  })
 }
 
 fn load_active_attempt() -> Effect(Message) {
   use dispatch <- effect.from
   browser.load_active_attempt(fn(result) {
-    dispatch(ActiveAttemptLoaded(result))
+    dispatch(
+      ActiveAttemptLoaded(case result {
+        Ok(serialized) -> storage.decode_active_attempt(serialized)
+        Error(_) -> Error(Nil)
+      }),
+    )
   })
 }
 
