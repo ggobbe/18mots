@@ -42,6 +42,15 @@ pub fn blur_active_element() -> Nil {
   Nil
 }
 
+@external(javascript, "../dixhuit_mots.ffi.mjs", "share")
+pub fn share(
+  _text: String,
+  _url: String,
+  _callback: fn(Result(String, String)) -> Nil,
+) -> Nil {
+  Nil
+}
+
 @external(javascript, "../dixhuit_mots.ffi.mjs", "set_timeout")
 pub fn set_timeout(_delay: Int, _callback: fn() -> Nil) -> Nil {
   Nil

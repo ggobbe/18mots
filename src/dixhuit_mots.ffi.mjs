@@ -75,6 +75,21 @@ export function blur_active_element() {
   });
 }
 
+export async function share(text, url, callback) {
+  try {
+    if (navigator.share) {
+      await navigator.share({ title: "18 Mots", text, url });
+      callback(new Ok(""));
+    } else {
+      await navigator.clipboard.writeText(`${text}\n${url}`);
+      callback(new Ok("Lien copié."));
+    }
+  } catch (error) {
+    if (error?.name === "AbortError") callback(new Ok(""));
+    else callback(new GleamError(String(error?.message ?? error)));
+  }
+}
+
 export function set_timeout(delay, callback) {
   window.setTimeout(callback, delay);
 }

@@ -73,6 +73,8 @@ type Message {
   TimerTicked(Int)
   NextCountdownTicked(String)
   AnswerFeedbackEnded(Int)
+  UserSharedResult(Int)
+  ShareFinished(Result(String, String))
   RetryLoading
 }
 
@@ -161,6 +163,15 @@ fn update(model: Model, message: Message) -> #(Model, Effect(Message)) {
       effect.none(),
     )
     AnswerFeedbackEnded(token) -> finish_answer_feedback(model, token)
+    UserSharedResult(score) -> #(
+      Model(..model, feedback: ""),
+      share_result(score),
+    )
+    ShareFinished(Ok(feedback)) -> #(Model(..model, feedback:), effect.none())
+    ShareFinished(Error(_)) -> #(
+      Model(..model, feedback: "Impossible de partager le résultat."),
+      effect.none(),
+    )
     RetryLoading -> #(
       Model(..model, screen: Loading, load_error: ""),
       load_word_bank(),
@@ -580,16 +591,12 @@ fn view_welcome(model: Model) -> Element(Message) {
           html.p([attribute.class("played-today-next")], [
             html.text("Le prochain défi dans " <> model.next_countdown),
           ]),
+          view_completed_actions(result),
+          html.p([attribute.class("feedback"), attribute.aria_live("polite")], [
+            html.text(model.feedback),
+          ]),
         ])
     },
-    html.button(
-      [
-        attribute.class("secondary-action"),
-        attribute.type_("button"),
-        event.on_click(UserOpenedArchive),
-      ],
-      [html.text("Archives")],
-    ),
     view_stats(model.results),
   ])
 }
@@ -762,27 +769,34 @@ fn view_results(model: Model) -> Element(Message) {
           html.text(result_copy(result)),
         ]),
         view_failed_target(result),
-        html.div([attribute.class("result-actions")], [
-          html.button(
-            [
-              attribute.class("primary-action"),
-              attribute.type_("button"),
-              event.on_click(UserOpenedWelcome),
-            ],
-            [html.text("Retour au défi")],
-          ),
-          html.button(
-            [
-              attribute.class("secondary-action"),
-              attribute.type_("button"),
-              event.on_click(UserOpenedArchive),
-            ],
-            [html.text("Archives")],
-          ),
+        view_completed_actions(result),
+        html.p([attribute.class("feedback"), attribute.aria_live("polite")], [
+          html.text(model.feedback),
         ]),
         view_stats(model.results),
       ])
   }
+}
+
+fn view_completed_actions(result: StoredResult) -> Element(Message) {
+  html.div([attribute.class("result-actions")], [
+    html.button(
+      [
+        attribute.class("primary-action"),
+        attribute.type_("button"),
+        event.on_click(UserSharedResult(result.score)),
+      ],
+      [html.text("Partager")],
+    ),
+    html.button(
+      [
+        attribute.class("secondary-action"),
+        attribute.type_("button"),
+        event.on_click(UserOpenedArchive),
+      ],
+      [html.text("Jouer aux archives")],
+    ),
+  ])
 }
 
 fn view_failed_target(result: StoredResult) -> Element(Message) {
@@ -914,6 +928,16 @@ fn result_copy(result: StoredResult) -> String {
       <> int.to_string(result.score)
       <> " mot(s) avant la fin du temps."
   }
+}
+
+fn share_result(score: Int) -> Effect(Message) {
+  use dispatch <- effect.from
+  let text =
+    "J’ai trouvé " <> int.to_string(score) <> " mots sur 18. Joue à 18 Mots !"
+
+  browser.share(text, "https://18mots.com/", fn(result) {
+    dispatch(ShareFinished(result))
+  })
 }
 
 fn load_word_bank() -> Effect(Message) {
