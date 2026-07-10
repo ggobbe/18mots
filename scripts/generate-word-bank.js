@@ -4,7 +4,7 @@ const PLAYABLE_SOURCE = "https://www.top10000words.com/french/top-10000-french-w
 const AMBIGUITY_SOURCE =
   "https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/fr/fr_50k.txt";
 const SOURCE_LIMIT = 3500;
-const OUTPUT = "assets/word-bank-v2.txt";
+const OUTPUT = "assets/word-bank-v4.txt";
 
 const denyList = new Set(
   `that with from this have will your been were they their there which would about
@@ -73,13 +73,16 @@ function ambiguitySignatures(words) {
   return signatures;
 }
 
-function buildBank(playableWords, conflictSignatures) {
+function buildBank(playableWords, subtitleVocabulary, conflictSignatures) {
   const seen = new Set();
   const bank = [];
 
   for (const raw of playableWords.slice(0, SOURCE_LIMIT)) {
+    if (raw !== raw.toLowerCase()) continue;
+
     const word = normalizeWord(raw);
     if (!isCandidate(word)) continue;
+    if (!subtitleVocabulary.has(plain(word))) continue;
 
     const key = signature(word);
     if ((conflictSignatures.get(key)?.size || 0) > 1) continue;
@@ -94,13 +97,13 @@ function buildBank(playableWords, conflictSignatures) {
 
 function writeBank(words) {
   const header = [
-    "# 18 Mots word bank v2",
+    "# 18 Mots word bank v4",
     `# source: ${PLAYABLE_SOURCE}`,
     "# source_note: Google Books frequency list published by Top10000Words.com; no explicit licence found.",
     `# source_limit: first ${SOURCE_LIMIT} ranked entries`,
     "# ambiguity_dictionary: full Top10000Words French list plus OpenSubtitles 2018 French 50k list",
     "# generated_at: 2026-07-10T00:00:00.000Z",
-    "# selection: ranked French frequency list; lowercase 4-9 alphabetic words with œ expanded to oe; curated deny-list and all known shared accent-insensitive anagram signatures excluded.",
+    "# selection: ranked French frequency list also present in the OpenSubtitles dictionary; source-capitalized entries excluded; lowercase 4-9 alphabetic words with œ expanded to oe; curated deny-list and all known shared accent-insensitive anagram signatures excluded.",
     "# format: one lowercase French word per line after this header.",
     "",
   ];
@@ -116,11 +119,13 @@ function printStats(words) {
 }
 
 const playableWords = await topWords();
+const subtitles = await subtitleWords();
+const subtitleVocabulary = new Set(subtitles.map(plain));
 const conflictSignatures = ambiguitySignatures([
   ...playableWords,
-  ...(await subtitleWords()),
+  ...subtitles,
 ]);
-const bank = buildBank(playableWords, conflictSignatures);
+const bank = buildBank(playableWords, subtitleVocabulary, conflictSignatures);
 
 writeBank(bank);
 printStats(bank);
