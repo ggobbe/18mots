@@ -18,7 +18,7 @@ export function today_in_paris() {
 }
 
 export function load_word_bank(callback) {
-  fetch("word-bank-v1.txt", { cache: "no-cache" })
+  fetch("word-bank-v1.txt")
     .then((response) => {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return response.text();
