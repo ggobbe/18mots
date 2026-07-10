@@ -152,6 +152,16 @@ h1 {
   max-width: 38ch;
 }
 
+.english-version-link {
+  color: var(--muted);
+  font-size: 0.78rem;
+  text-underline-offset: 3px;
+}
+
+.english-version-link:hover {
+  color: var(--teal-dark);
+}
+
 .primary-action,
 .secondary-action,
 .text-action {

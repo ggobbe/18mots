@@ -598,6 +598,14 @@ fn view_welcome(model: Model) -> Element(Message) {
         ])
     },
     view_stats(model.results),
+    html.a(
+      [
+        attribute.class("english-version-link"),
+        attribute.href("https://18words.com/"),
+        attribute.hreflang("en"),
+      ],
+      [html.text("Version originale en anglais")],
+    ),
   ])
 }
 
