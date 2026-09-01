@@ -360,7 +360,7 @@ fn handle_tick(model: Model, token: Int) -> #(Model, Effect(Message)) {
           )
         False -> {
           let seconds_left = model.seconds_left - 1
-          let feedback = case model.easy_mode && seconds_left <= 16 {
+          let feedback = case model.easy_mode && seconds_left <= 18 {
             True -> ""
             False -> model.feedback
           }
