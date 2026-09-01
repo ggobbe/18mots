@@ -1,8 +1,9 @@
 import dixhuit_mots/archive
 import dixhuit_mots/browser
+import dixhuit_mots/game
 import dixhuit_mots/puzzle
 import dixhuit_mots/storage.{
-  type ActiveAttempt, type StoredResult, ActiveAttempt, StoredResult,
+  type ActiveAttempt, type StoredResult, StoredResult,
 }
 import gleam/int
 import gleam/list
@@ -16,16 +17,6 @@ import lustre/element.{type Element}
 import lustre/element/html
 import lustre/event
 
-const initial_seconds = 30
-
-const normal_lives = 6
-
-const easy_lives_per_word = 3
-
-const correct_feedback_delay = 750
-
-const incorrect_feedback_delay = 400
-
 const github_url = "https://github.com/ggobbe/18mots"
 
 type Screen {
@@ -37,32 +28,18 @@ type Screen {
   LoadError
 }
 
-type AnswerFeedback {
-  NoAnswerFeedback
-  CorrectAnswer(Int)
-  IncorrectAnswer(Int)
-}
-
 type Model {
   Model(
     screen: Screen,
     today: String,
     date: String,
     word_bank: Option(puzzle.WordBank),
-    rounds: List(puzzle.Round),
-    round_index: Int,
-    selected_ids: List(Int),
-    points: Int,
-    easy_mode: Bool,
-    easy_mode_preference: Bool,
-    remaining_lives: Int,
-    shuffle_count: Int,
-    seconds_left: Int,
+    game: Option(game.Model),
     timer_token: Int,
+    easy_mode_preference: Bool,
     results: List(StoredResult),
     active_attempt: Option(ActiveAttempt),
     last_result: Option(StoredResult),
-    answer_feedback: AnswerFeedback,
     next_countdown: String,
     feedback: String,
     load_error: String,
@@ -80,16 +57,9 @@ type Message {
   UserOpenedArchive
   UserOpenedWelcome
   UserSelectedArchiveDate(String)
-  UserSelectedTile(Int)
-  UserTypedAnswer(String)
-  UserFocusedAnswerInput
-  UserPressedRandomizeButton
-  UserRandomizedTiles
-  UserClearedSelection
+  GameProducedMessage(game.Message)
   UserPressedKey(String)
-  TimerTicked(Int)
   NextCountdownTicked(String)
-  AnswerFeedbackEnded(Int)
   UserSharedResult(StoredResult)
   ShareFinished(Result(String, String))
   RetryLoading
@@ -109,20 +79,12 @@ fn initial_model(today: String) -> Model {
     today:,
     date: today,
     word_bank: None,
-    rounds: [],
-    round_index: 0,
-    selected_ids: [],
-    points: 0,
-    easy_mode: False,
-    easy_mode_preference: False,
-    remaining_lives: normal_lives,
-    shuffle_count: 0,
-    seconds_left: initial_seconds,
+    game: None,
     timer_token: 0,
+    easy_mode_preference: False,
     results: [],
     active_attempt: None,
     last_result: None,
-    answer_feedback: NoAnswerFeedback,
     next_countdown: "--:--:--",
     feedback: "",
     load_error: "",
@@ -178,23 +140,16 @@ fn update(model: Model, message: Message) -> #(Model, Effect(Message)) {
       effect.none(),
     )
     UserOpenedWelcome -> #(
-      Model(..model, screen: Welcome, feedback: ""),
+      Model(..model, screen: Welcome, game: None, feedback: ""),
       effect.none(),
     )
     UserSelectedArchiveDate(date) -> start_game(model, date)
-    UserSelectedTile(id) -> select_tile(model, id)
-    UserTypedAnswer(answer) -> type_answer(model, answer)
-    UserFocusedAnswerInput -> #(model, scroll_tiles_into_view())
-    UserPressedRandomizeButton -> #(model, effect.none())
-    UserRandomizedTiles -> randomize_tiles(model)
-    UserClearedSelection -> clear_selection(model)
-    UserPressedKey(key) -> handle_key(model, key)
-    TimerTicked(token) -> handle_tick(model, token)
+    GameProducedMessage(message) -> update_game(model, message)
+    UserPressedKey(key) -> update_game(model, game.UserPressedKey(key))
     NextCountdownTicked(countdown) -> #(
       Model(..model, next_countdown: countdown),
       effect.none(),
     )
-    AnswerFeedbackEnded(token) -> finish_answer_feedback(model, token)
     UserSharedResult(result) -> #(
       Model(..model, feedback: ""),
       share_result(result),
@@ -251,32 +206,26 @@ fn start_game(model: Model, date: String) -> #(Model, Effect(Message)) {
                   effect.none(),
                 )
                 Ok(rounds) -> {
-                  let token = model.timer_token + 1
-                  let attempt = resume_attempt(model, date)
-                  let next =
+                  let timer_token = model.timer_token + 1
+                  let #(game, game_effect) =
+                    game.init(
+                      date,
+                      rounds,
+                      model.active_attempt,
+                      model.easy_mode_preference,
+                      timer_token,
+                    )
+                  #(
                     Model(
                       ..model,
                       screen: Playing,
-                      date: date,
-                      rounds:,
-                      round_index: attempt.round_index,
-                      selected_ids: [],
-                      points: attempt.points,
-                      easy_mode: attempt.easy_mode,
-                      remaining_lives: attempt.remaining_lives,
-                      shuffle_count: attempt.shuffle_count,
-                      seconds_left: attempt.seconds_left,
-                      timer_token: token,
+                      date:,
+                      game: Some(game),
+                      timer_token:,
                       last_result: None,
-                      answer_feedback: NoAnswerFeedback,
                       feedback: "",
-                    )
-                  #(
-                    next,
-                    effect.batch([
-                      schedule_tick(token),
-                      save_active_attempt(next),
-                    ]),
+                    ),
+                    effect.map(game_effect, GameProducedMessage),
                   )
                 }
               }
@@ -285,299 +234,50 @@ fn start_game(model: Model, date: String) -> #(Model, Effect(Message)) {
   }
 }
 
-fn resume_attempt(model: Model, date: String) -> ActiveAttempt {
-  case model.active_attempt {
-    Some(attempt) if attempt.date == date ->
-      ActiveAttempt(
-        ..attempt,
-        seconds_left: int.max(0, attempt.seconds_left - 1),
-      )
-    _ ->
-      ActiveAttempt(
-        date:,
-        round_index: 0,
-        seconds_left: initial_seconds,
-        points: 0,
-        remaining_lives: lives_for_round(model.easy_mode_preference),
-        shuffle_count: 0,
-        easy_mode: model.easy_mode_preference,
-      )
-  }
-}
-
-fn select_tile(model: Model, id: Int) -> #(Model, Effect(Message)) {
-  case model.screen, model.answer_feedback, current_round(model) {
-    Playing, NoAnswerFeedback, Some(round) ->
-      case list.contains(model.selected_ids, id) {
-        True ->
-          case last_selected_id(model.selected_ids) == Some(id) {
-            True -> #(
-              Model(
-                ..model,
-                selected_ids: remove_last(model.selected_ids),
-                feedback: "",
-              ),
-              effect.none(),
-            )
-            False -> #(
-              Model(..model, selected_ids: [], feedback: ""),
-              effect.none(),
-            )
-          }
-        False -> {
-          let selected_ids = list.append(model.selected_ids, [id])
-          let selected = Model(..model, selected_ids:, feedback: "")
-
-          case list.length(selected_ids) == puzzle.tile_count(round) {
-            True -> submit_answer(selected, round)
-            False -> #(selected, effect.none())
-          }
-        }
-      }
-    _, _, _ -> #(model, effect.none())
-  }
-}
-
-fn last_selected_id(ids: List(Int)) -> Option(Int) {
-  case list.reverse(ids) {
-    [] -> None
-    [id, ..] -> Some(id)
-  }
-}
-
-fn clear_selection(model: Model) -> #(Model, Effect(Message)) {
-  case model.screen, model.answer_feedback {
-    Playing, NoAnswerFeedback -> #(
-      Model(..model, selected_ids: [], feedback: ""),
-      effect.none(),
-    )
-    _, _ -> #(model, effect.none())
-  }
-}
-
-fn randomize_tiles(model: Model) -> #(Model, Effect(Message)) {
-  case model.screen, model.answer_feedback, model.remaining_lives {
-    Playing, NoAnswerFeedback, lives if lives > 0 -> {
-      let next =
-        Model(
-          ..model,
-          selected_ids: [],
-          remaining_lives: lives - 1,
-          shuffle_count: model.shuffle_count + 1,
-          feedback: "",
-        )
-      #(next, save_active_attempt(next))
-    }
-    _, _, _ -> #(model, effect.none())
-  }
-}
-
-fn type_answer(model: Model, answer: String) -> #(Model, Effect(Message)) {
-  case model.screen, model.answer_feedback, current_round(model) {
-    Playing, NoAnswerFeedback, Some(round) ->
-      case puzzle.tile_ids_for_answer(round, answer) {
-        None -> #(model, effect.none())
-        Some(selected_ids) -> {
-          let selected = Model(..model, selected_ids:, feedback: "")
-          case list.length(selected_ids) == puzzle.tile_count(round) {
-            True -> submit_answer(selected, round)
-            False -> #(selected, effect.none())
-          }
-        }
-      }
-    _, _, _ -> #(model, effect.none())
-  }
-}
-
-fn handle_key(model: Model, key: String) -> #(Model, Effect(Message)) {
-  case model.screen, model.answer_feedback {
-    Playing, NoAnswerFeedback ->
-      case key {
-        "Space" -> randomize_tiles(model)
-        "Backspace" -> #(
+fn update_game(
+  model: Model,
+  message: game.Message,
+) -> #(Model, Effect(Message)) {
+  case model.screen, model.game {
+    Playing, Some(current_game) -> {
+      let #(next_game, game_effect) = game.update(current_game, message)
+      case game.completion(next_game) {
+        None -> #(
           Model(
             ..model,
-            selected_ids: remove_last(model.selected_ids),
-            feedback: "",
+            game: Some(next_game),
+            timer_token: game.timer_token(next_game),
           ),
-          effect.none(),
+          effect.map(game_effect, GameProducedMessage),
         )
-        _ ->
-          case current_round(model) {
-            None -> #(model, effect.none())
-            Some(round) ->
-              case
-                puzzle.first_matching_unused_tile(
-                  round,
-                  model.selected_ids,
-                  key,
-                )
-              {
-                None -> #(model, effect.none())
-                Some(id) -> select_tile(model, id)
-              }
-          }
+        Some(completion) -> finish_game(model, next_game, completion)
       }
+    }
     _, _ -> #(model, effect.none())
-  }
-}
-
-fn submit_answer(
-  model: Model,
-  round: puzzle.Round,
-) -> #(Model, Effect(Message)) {
-  case puzzle.is_correct_answer(round, model.selected_ids) {
-    False -> show_answer_feedback(model, IncorrectAnswer)
-    True ->
-      show_answer_feedback(
-        Model(
-          ..model,
-          points: model.points + puzzle.points_for_answer(model.easy_mode, model.seconds_left),
-        ),
-        CorrectAnswer,
-      )
-  }
-}
-
-fn show_answer_feedback(
-  model: Model,
-  feedback: fn(Int) -> AnswerFeedback,
-) -> #(Model, Effect(Message)) {
-  let token = model.timer_token + 1
-  let answer_feedback = feedback(token)
-  let delay = case answer_feedback {
-    CorrectAnswer(_) -> correct_feedback_delay
-    IncorrectAnswer(_) -> incorrect_feedback_delay
-    NoAnswerFeedback -> 0
-  }
-
-  #(
-    Model(..model, timer_token: token, answer_feedback:),
-    schedule_answer_feedback_end(token, delay),
-  )
-}
-
-fn finish_answer_feedback(
-  model: Model,
-  token: Int,
-) -> #(Model, Effect(Message)) {
-  case model.screen, model.answer_feedback {
-    Playing, CorrectAnswer(active_token) if token == active_token ->
-      case model.round_index + 1 == list.length(model.rounds) {
-        True ->
-          finish_game(
-            Model(..model, answer_feedback: NoAnswerFeedback),
-            18,
-            model.points,
-            None,
-          )
-        False -> {
-          let next_token = model.timer_token + 1
-          let next =
-            Model(
-              ..model,
-              round_index: model.round_index + 1,
-              selected_ids: [],
-              shuffle_count: 0,
-              remaining_lives: next_round_lives(model),
-              seconds_left: initial_seconds,
-              timer_token: next_token,
-              answer_feedback: NoAnswerFeedback,
-              feedback: "Bien joué.",
-            )
-          #(
-            next,
-            effect.batch([schedule_tick(next_token), save_active_attempt(next)]),
-          )
-        }
-      }
-    Playing, IncorrectAnswer(active_token) if token == active_token -> #(
-        Model(
-          ..model,
-          selected_ids: [],
-          answer_feedback: NoAnswerFeedback,
-          feedback: "",
-        ),
-      schedule_tick(model.timer_token),
-    )
-    _, _ -> #(model, effect.none())
-  }
-}
-
-fn handle_tick(model: Model, token: Int) -> #(Model, Effect(Message)) {
-  case model.screen == Playing && token == model.timer_token {
-    False -> #(model, effect.none())
-    True ->
-      case model.seconds_left <= 1 {
-        True -> finish_game(model, model.round_index, model.points, failed_target(model))
-        False -> {
-          let seconds_left = model.seconds_left - 1
-          let feedback = case model.easy_mode && seconds_left <= 16 {
-            True -> ""
-            False -> model.feedback
-          }
-          let next = Model(..model, seconds_left:, feedback:)
-          #(
-            next,
-            effect.batch([
-              schedule_tick(token),
-              save_active_attempt(next),
-            ]),
-          )
-        }
-      }
-  }
-}
-
-fn lives_for_round(easy_mode: Bool) -> Int {
-  case easy_mode {
-    True -> easy_lives_per_word
-    False -> normal_lives
-  }
-}
-
-fn next_round_lives(model: Model) -> Int {
-  case model.easy_mode {
-    True -> easy_lives_per_word
-    False -> model.remaining_lives
   }
 }
 
 fn finish_game(
   model: Model,
-  score: Int,
-  points: Int,
-  failed_target: Option(String),
+  finished_game: game.Model,
+  completion: game.Completion,
 ) -> #(Model, Effect(Message)) {
-  let result = StoredResult(date: model.date, score:, points:, failed_target:, easy_mode: model.easy_mode)
+  let game.Completion(score:, points:, failed_target:, easy_mode:) = completion
+  let result =
+    StoredResult(date: model.date, score:, points:, failed_target:, easy_mode:)
   let results = upsert_result(model.results, result)
   let next =
     Model(
       ..model,
       screen: Results,
-      selected_ids: [],
-      timer_token: model.timer_token + 1,
+      game: Some(finished_game),
+      timer_token: game.timer_token(finished_game),
       results:,
       last_result: Some(result),
-      answer_feedback: NoAnswerFeedback,
       feedback: "",
     )
 
   #(next, effect.batch([save_results(results), clear_active_attempt()]))
-}
-
-fn failed_target(model: Model) -> Option(String) {
-  case current_round(model) {
-    Some(round) -> Some(round.target)
-    None -> None
-  }
-}
-
-fn current_round(model: Model) -> Option(puzzle.Round) {
-  case puzzle.round_at(model.rounds, model.round_index) {
-    None -> None
-    Some(round) -> Some(puzzle.shuffled_round(round, model.date, model.shuffle_count))
-  }
 }
 
 fn find_result(
@@ -605,13 +305,6 @@ fn upsert_result(
         True -> [replacement, ..rest]
         False -> [result, ..upsert_result(rest, replacement)]
       }
-  }
-}
-
-fn remove_last(ids: List(Int)) -> List(Int) {
-  case list.reverse(ids) {
-    [] -> []
-    [_, ..rest] -> list.reverse(rest)
   }
 }
 
@@ -649,7 +342,12 @@ fn view_screen(model: Model) -> Element(Message) {
   case model.screen {
     Loading -> view_loading()
     Welcome -> view_welcome(model)
-    Playing -> view_game(model)
+    Playing ->
+      case model.game {
+        Some(game) -> game.view(game) |> element.map(GameProducedMessage)
+        None ->
+          view_load_error(Model(..model, load_error: "Le défi est incomplet."))
+      }
     Results -> view_results(model)
     Archive -> view_archive(model)
     LoadError -> view_load_error(model)
@@ -739,104 +437,6 @@ fn view_home_failed_target(result: StoredResult) -> Element(Message) {
   }
 }
 
-fn view_game(model: Model) -> Element(Message) {
-  case current_round(model) {
-    None ->
-      view_load_error(Model(..model, load_error: "Le défi est incomplet."))
-    Some(round) ->
-      html.section([attribute.class("game-screen")], [
-        html.div([attribute.class("game-meta")], [
-          html.p([attribute.class("round-count")], [
-            html.text("Mot " <> int.to_string(round.number) <> " / 18"),
-          ]),
-          html.p(
-            [
-              attribute.classes([
-                #("timer", True),
-                #("timer--urgent", model.seconds_left <= 8),
-              ]),
-            ],
-            [html.text(int.to_string(model.seconds_left) <> " s")],
-          ),
-        ]),
-        view_answer_input(round, model.selected_ids, model.answer_feedback),
-        view_easy_hints(model, round),
-        view_tile_grid(
-          round,
-          model.selected_ids,
-          model.answer_feedback,
-          model.shuffle_count,
-        ),
-        view_randomize_control(model),
-      ])
-  }
-}
-
-fn view_answer_input(
-  round: puzzle.Round,
-  selected_ids: List(Int),
-  feedback: AnswerFeedback,
-) -> Element(Message) {
-  html.input(
-    [
-      attribute.class("answer-input"),
-      attribute.classes([
-        #("answer-input--correct", is_correct_feedback(feedback)),
-        #("answer-input--incorrect", is_incorrect_feedback(feedback)),
-      ]),
-      attribute.type_("text"),
-      attribute.value(displayed_answer(round, selected_ids, feedback)),
-      attribute.maxlength(puzzle.tile_count(round)),
-      attribute.inputmode("text"),
-      attribute.autocapitalize("characters"),
-      attribute.autocorrect(False),
-      attribute.autocomplete("off"),
-      attribute.spellcheck(False),
-      attribute.aria_label("Votre réponse"),
-      event.on_input(UserTypedAnswer),
-      event.on_focus(UserFocusedAnswerInput),
-    ],
-  )
-}
-
-fn view_easy_hints(model: Model, round: puzzle.Round) -> Element(Message) {
-  html.p([attribute.class("feedback easy-hint"), attribute.aria_live("polite")], [
-    html.text(case model.feedback {
-      "" -> case model.easy_mode {
-        True -> easy_hint(round.target, model.seconds_left)
-        False -> ""
-      }
-      feedback -> feedback
-    }),
-  ])
-}
-
-fn easy_hint(target: String, seconds_left: Int) -> String {
-  let letters = string.to_graphemes(target)
-  case seconds_left <= 9 {
-    True -> "Indice : " <> first_letter(letters) <> "…" <> last_letter(letters)
-    False ->
-      case seconds_left <= 18 {
-        True -> "Indice : " <> first_letter(letters) <> "…"
-        False -> ""
-      }
-  }
-}
-
-fn first_letter(letters: List(String)) -> String {
-  case letters {
-    [letter, ..] -> string.uppercase(letter)
-    [] -> ""
-  }
-}
-
-fn last_letter(letters: List(String)) -> String {
-  case list.reverse(letters) {
-    [letter, ..] -> string.uppercase(letter)
-    [] -> ""
-  }
-}
-
 fn view_easy_mode_control(easy_mode: Bool) -> Element(Message) {
   html.div([attribute.class("easy-mode")], [
     html.label([attribute.class("easy-mode-control")], [
@@ -851,101 +451,6 @@ fn view_easy_mode_control(easy_mode: Bool) -> Element(Message) {
       html.text("Trois mélanges par mot et des indices à 18 puis 9 secondes."),
     ]),
   ])
-}
-
-fn view_randomize_control(model: Model) -> Element(Message) {
-  html.div([attribute.class("randomize-control")], [
-    html.div([attribute.class("randomize-button")], [
-      html.button(
-        [
-          attribute.class("secondary-action"),
-          attribute.type_("button"),
-          attribute.disabled(
-            model.remaining_lives == 0 || model.answer_feedback != NoAnswerFeedback,
-          ),
-          event.prevent_default(event.on_mouse_down(UserPressedRandomizeButton)),
-          event.on_click(UserRandomizedTiles),
-        ],
-        [html.text("Mélanger")],
-      ),
-      html.p([attribute.class("randomize-shortcut")], [html.text("Touche Espace")]),
-    ]),
-    html.span([attribute.class("randomize-lives")], [
-      html.text(
-        int.to_string(model.remaining_lives)
-        <> case model.easy_mode {
-          True -> " restants pour ce mot"
-          False -> " restants aujourd'hui"
-        },
-      ),
-    ]),
-  ])
-}
-
-fn displayed_answer(
-  round: puzzle.Round,
-  selected_ids: List(Int),
-  feedback: AnswerFeedback,
-) -> String {
-  case feedback {
-    CorrectAnswer(_) -> round.target
-    _ -> puzzle.selected_answer(round, selected_ids)
-  }
-}
-
-fn is_correct_feedback(feedback: AnswerFeedback) -> Bool {
-  case feedback {
-    CorrectAnswer(_) -> True
-    _ -> False
-  }
-}
-
-fn is_incorrect_feedback(feedback: AnswerFeedback) -> Bool {
-  case feedback {
-    IncorrectAnswer(_) -> True
-    _ -> False
-  }
-}
-
-fn view_tile_grid(
-  round: puzzle.Round,
-  selected_ids: List(Int),
-  feedback: AnswerFeedback,
-  shuffle_count: Int,
-) -> Element(Message) {
-  html.div(
-    [
-      attribute.class("tile-grid"),
-      attribute.classes([
-        #("tile-grid--correct", is_correct_feedback(feedback)),
-        #("tile-grid--incorrect", is_incorrect_feedback(feedback)),
-        #("tile-grid--shuffled-a", shuffle_count % 2 == 1),
-        #("tile-grid--shuffled-b", shuffle_count > 0 && shuffle_count % 2 == 0),
-      ]),
-      attribute.style("--columns", int.to_string(puzzle.tile_count(round))),
-      attribute.role("group"),
-      attribute.aria_label("Lettres disponibles"),
-    ],
-    list.map(round.tiles, fn(tile) {
-      let selected = list.contains(selected_ids, tile.id)
-      html.button(
-        [
-          attribute.class("letter-tile"),
-          attribute.style("--tile-index", int.to_string(tile.id)),
-          attribute.classes([#("letter-tile--selected", selected)]),
-          attribute.type_("button"),
-          attribute.tabindex(-1),
-          attribute.aria_pressed(case selected {
-            True -> "true"
-            False -> "false"
-          }),
-          attribute.aria_label("Lettre " <> string.uppercase(tile.letter)),
-          event.on_click(UserSelectedTile(tile.id)),
-        ],
-        [html.text(string.uppercase(tile.letter))],
-      )
-    }),
-  )
 }
 
 fn view_results(model: Model) -> Element(Message) {
@@ -1197,26 +702,6 @@ fn save_results(results: List(StoredResult)) -> Effect(message) {
   browser.save_results(storage.encode_results(results))
 }
 
-fn save_active_attempt(model: Model) -> Effect(message) {
-  use _ <- effect.from
-
-  case model.screen == Playing {
-    True ->
-      browser.save_active_attempt(
-        storage.encode_active_attempt(ActiveAttempt(
-          date: model.date,
-          round_index: model.round_index,
-          seconds_left: model.seconds_left,
-          points: model.points,
-          remaining_lives: model.remaining_lives,
-          shuffle_count: model.shuffle_count,
-          easy_mode: model.easy_mode,
-        )),
-      )
-    False -> Nil
-  }
-}
-
 fn clear_active_attempt() -> Effect(message) {
   use _ <- effect.from
   browser.clear_active_attempt()
@@ -1235,21 +720,6 @@ fn load_easy_mode() -> Effect(Message) {
 fn save_easy_mode(easy_mode: Bool) -> Effect(message) {
   use _ <- effect.from
   browser.save_easy_mode(easy_mode)
-}
-
-fn schedule_tick(token: Int) -> Effect(Message) {
-  use dispatch <- effect.from
-  browser.set_timeout(1000, fn() { dispatch(TimerTicked(token)) })
-}
-
-fn scroll_tiles_into_view() -> Effect(message) {
-  use _ <- effect.from
-  browser.scroll_tiles_into_view()
-}
-
-fn schedule_answer_feedback_end(token: Int, delay: Int) -> Effect(Message) {
-  use dispatch <- effect.from
-  browser.set_timeout(delay, fn() { dispatch(AnswerFeedbackEnded(token)) })
 }
 
 fn listen_for_keys() -> Effect(Message) {

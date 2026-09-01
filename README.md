@@ -15,7 +15,8 @@ node scripts/generate-word-bank.js
 
 ## Architecture
 
-- `src/dixhuit_mots.gleam`: Lustre application, screens, updates, and views.
+- `src/dixhuit_mots.gleam`: root Lustre application, screens, and persistence.
+- `src/dixhuit_mots/game.gleam`: active game model, updates, effects, and view.
 - `src/dixhuit_mots/puzzle.gleam`: deterministic daily puzzle generation.
 - `src/dixhuit_mots/storage.gleam`: local result encoding and decoding.
 - `src/dixhuit_mots.ffi.mjs`: browser APIs for fetching, dates, sharing, and localStorage.
